@@ -1,0 +1,2404 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Nursing Adventure AR : Mission Patient Care</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@14.7.77/build/Tone.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+  :root{
+    --font-thai: "Sarabun","Noto Sans Thai","Prompt","Leelawadee UI","Tahoma",system-ui,sans-serif;
+  }
+  *{ -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; height:100%; background:#0b1220; color:#e5e7eb; font-family:var(--font-thai); overflow:hidden; }
+  #game-canvas{ display:block; image-rendering:auto; touch-action:none; background:#0b1220; }
+  .thai{ font-family:var(--font-thai); }
+
+  /* ---------- Animated gradient background for menus ---------- */
+  .menu-bg{
+    background: linear-gradient(135deg,#0f172a,#1e293b,#0b132b,#0f172a);
+    background-size:400% 400%;
+    animation: gradientShift 18s ease infinite;
+  }
+  @keyframes gradientShift{
+    0%{background-position:0% 50%}
+    50%{background-position:100% 50%}
+    100%{background-position:0% 50%}
+  }
+
+  /* ---------- Floating soft blobs ---------- */
+  .blob{ position:absolute; border-radius:50%; filter:blur(40px); opacity:.45; pointer-events:none; }
+  @keyframes floatY{ 0%,100%{ transform: translateY(0) } 50%{ transform: translateY(-18px) } }
+  .floaty{ animation: floatY 6s ease-in-out infinite; }
+
+  /* ---------- Buttons ---------- */
+  .btn-primary{
+    background: linear-gradient(135deg,#22d3ee,#3b82f6);
+    box-shadow: 0 10px 25px -8px rgba(59,130,246,.6), inset 0 1px 0 rgba(255,255,255,.25);
+    transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  .btn-primary:hover{ transform: translateY(-2px); filter:brightness(1.08); }
+  .btn-primary:active{ transform: translateY(0); }
+  .btn-ghost{
+    background: rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.12);
+    transition: all .15s ease;
+  }
+  .btn-ghost:hover{ background: rgba(255,255,255,.12); }
+
+  /* ---------- HUD ---------- */
+  .hud-chip{
+    background: rgba(15,23,42,.72);
+    border:1px solid rgba(255,255,255,.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .health-bar-outer{ background: rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.12); }
+  .health-bar-inner{ background: linear-gradient(90deg,#22c55e,#84cc16); transition: width .25s ease, background .25s ease; }
+
+  /* ---------- Quiz modal ---------- */
+  .modal-backdrop{ background: rgba(2,6,23,.72); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .modal-card{ background: linear-gradient(180deg, rgba(30,41,59,.96), rgba(15,23,42,.96)); border:1px solid rgba(255,255,255,.10); box-shadow: 0 30px 80px -20px rgba(0,0,0,.7); }
+  @keyframes modalIn{ from{ opacity:0; transform: translateY(14px) scale(.97) } to{ opacity:1; transform: translateY(0) scale(1) } }
+  .modal-in{ animation: modalIn .32s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes cardPop{ 0%{ transform: translateY(10px) scale(.9); opacity:0 } 60%{ transform: translateY(-3px) scale(1.03); opacity:1 } 100%{ transform: translateY(0) scale(1); } }
+  .card-pop{ animation: cardPop .5s cubic-bezier(.2,.8,.2,1) both; }
+
+  /* ---------- Skill card shapes ---------- */
+  .skill-card{ position:relative; padding:18px 20px; color:#0b1220; font-weight:700; border-radius:14px; box-shadow: 0 14px 30px -12px rgba(0,0,0,.5); }
+  /* Start card */
+  .card-start{ border-top-left-radius:26px; border-top-right-radius:26px; }
+  .card-start .header-bar{ height:8px; border-radius:6px; background: rgba(0,0,0,.18); margin-bottom:10px; }
+  /* Procedure card with step tabs */
+  .card-procedure{ border-radius:14px; }
+  .card-procedure .tabs{ display:flex; gap:6px; margin-bottom:10px; }
+  .card-procedure .tab{ width:18px; height:8px; border-radius:3px; background: rgba(0,0,0,.18); }
+  .card-procedure .tab.active{ background: rgba(0,0,0,.55); }
+  /* Decision card - diamond */
+  .card-decision{
+    clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    padding:34px 30px; text-align:center;
+  }
+  /* Data card - capsule */
+  .card-data{ border-radius:40px; padding:16px 26px; }
+  /* Communication card - speech bubble */
+  .card-communication{
+    border-radius:18px; position:relative;
+  }
+  .card-communication::after{
+    content:""; position:absolute; left:24px; bottom:-12px;
+    width:22px; height:22px; background:inherit; border-radius:4px;
+    transform: rotate(45deg);
+  }
+
+  /* ---------- Choice buttons ---------- */
+  .choice-btn{
+    background: rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.10);
+    transition: all .15s ease;
+    text-align:left;
+  }
+  .choice-btn:hover{ background: rgba(255,255,255,.10); transform: translateX(4px); }
+  .choice-btn .letter{
+    background: linear-gradient(135deg, rgba(255,255,255,.18), rgba(255,255,255,.06));
+    border:1px solid rgba(255,255,255,.18);
+  }
+  .choice-correct{ background: linear-gradient(135deg,#16a34a,#22c55e) !important; border-color:#22c55e !important; color:#fff !important; }
+  .choice-wrong{ background: linear-gradient(135deg,#b91c1c,#ef4444) !important; border-color:#ef4444 !important; color:#fff !important; }
+
+  /* ---------- Touch controls ---------- */
+  .touch-btn{
+    background: rgba(15,23,42,.55);
+    border:2px solid rgba(255,255,255,.18);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    color:#fff;
+    user-select:none;
+    transition: transform .08s ease, background .08s ease;
+  }
+  .touch-btn:active{ transform: scale(.94); background: rgba(59,130,246,.45); }
+
+  /* ---------- Floating warning text ---------- */
+  @keyframes floatUp{
+    0%{ opacity:0; transform: translate(-50%,0) scale(.8) }
+    20%{ opacity:1; transform: translate(-50%,-10px) scale(1.05) }
+    100%{ opacity:0; transform: translate(-50%,-60px) scale(1) }
+  }
+  .float-warn{ animation: floatUp 1.4s ease-out forwards; }
+
+  /* ---------- Streak badge ---------- */
+  @keyframes pulseStreak{ 0%,100%{ transform:scale(1) } 50%{ transform: scale(1.12) } }
+  .streak-pulse{ animation: pulseStreak 1s ease-in-out infinite; }
+
+  /* ---------- Camera preview ---------- */
+  #cam-preview{ transform: scaleX(-1); }
+
+  /* ---------- Scrollbar ---------- */
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background: rgba(255,255,255,.18); border-radius:8px; }
+
+  /* ---------- Final badge ---------- */
+  @keyframes badgeShine{
+    0%{ filter: hue-rotate(0deg) brightness(1) }
+    50%{ filter: hue-rotate(20deg) brightness(1.15) }
+    100%{ filter: hue-rotate(0deg) brightness(1) }
+  }
+  .badge-shine{ animation: badgeShine 3s ease-in-out infinite; }
+
+  /* Hide things utility */
+  .hidden-screen{ display:none !important; }
+</style>
+</head>
+<body class="thai">
+
+<!-- ============================================================= -->
+<!-- START SCREEN                                                  -->
+<!-- ============================================================= -->
+<div id="start-screen" class="menu-bg fixed inset-0 z-40 flex items-center justify-center p-4 overflow-auto">
+  <div class="blob floaty" style="width:280px;height:280px;background:#22d3ee;top:-60px;left:-60px;"></div>
+  <div class="blob floaty" style="width:240px;height:240px;background:#a855f7;bottom:-40px;right:-40px;animation-delay:1.5s;"></div>
+  <div class="blob floaty" style="width:200px;height:200px;background:#22c55e;top:40%;right:10%;animation-delay:.8s;"></div>
+
+  <div class="relative w-full max-w-3xl bg-slate-900/70 border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center text-2xl shadow-lg">🩺</div>
+      <div>
+        <h1 class="text-2xl md:text-4xl font-extrabold text-white leading-tight">Nursing Adventure AR</h1>
+        <p class="text-cyan-300 text-sm md:text-base font-semibold">Mission: Patient Care</p>
+      </div>
+    </div>
+
+    <p class="text-slate-200 text-sm md:text-base leading-relaxed mb-4">
+      เกมผจญภัยฝึกพยาบาลแนว side-scrolling ผ่าน <b class="text-white">20 ด่านความรู้</b> ครอบคลุมการควบคุมการติดเชื้อ สัญญาณชีพ ความปลอดภัย การให้ยา การสื่อสาร การพยาบาลพื้นฐาน การดูแลฉุกเฉิน การบันทึก จริยธรรม และสุขภาพจิต
+    </p>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+      <div class="bg-slate-800/60 rounded-xl p-3 text-center">
+        <div class="text-2xl">🖐️</div>
+        <div class="text-xs text-slate-300 mt-1">ควบคุมด้วยมือ AR</div>
+      </div>
+      <div class="bg-slate-800/60 rounded-xl p-3 text-center">
+        <div class="text-2xl">⌨️</div>
+        <div class="text-xs text-slate-300 mt-1">คีย์บอร์ด/ปุ่ม</div>
+      </div>
+      <div class="bg-slate-800/60 rounded-xl p-3 text-center">
+        <div class="text-2xl">🎮</div>
+        <div class="text-xs text-slate-300 mt-1">แพลตฟอร์ม 2D</div>
+      </div>
+      <div class="bg-slate-800/60 rounded-xl p-3 text-center">
+        <div class="text-2xl">🧠</div>
+        <div class="text-xs text-slate-300 mt-1">บัตรทักษะพยาบาล</div>
+      </div>
+    </div>
+
+    <div class="bg-amber-500/10 border border-amber-400/30 rounded-xl p-3 mb-5">
+      <p class="text-amber-200 text-xs md:text-sm leading-relaxed">
+        <b>⚠️ ข้อควรทราบ:</b> เกมนี้จัดทำเพื่อการเรียนรู้และจำลองสถานการณ์เท่านั้น ไม่ใช่การวินิจฉัย ไม่ใช่คำแนะนำทางการแพทย์ และไม่สามารถแทนการตัดสินใจทางคลินิก นโยบายของหน่วยงาน การควบคุมดูแลโดยอาจารย์ หรือคำแนะนำจากผู้ประกอบวิชาชีพ
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <button id="btn-start" class="btn-primary text-white font-bold py-4 rounded-2xl text-lg flex items-center justify-center gap-2">
+        <span>🚀</span><span>เริ่มภารกิจ</span>
+      </button>
+      <button id="btn-enable-cam" class="btn-ghost text-white font-bold py-4 rounded-2xl text-lg flex items-center justify-center gap-2">
+        <span>📷</span><span>เปิดกล้อง AR</span>
+      </button>
+    </div>
+    <p class="text-slate-400 text-xs text-center mt-4">เคล็ดลับ: กำมือ = ซ้าย · กางมือ = ขวา · จีบนิ้ว = กระโดด</p>
+  </div>
+</div>
+
+<!-- ============================================================= -->
+<!-- GAME SCREEN                                                   -->
+<!-- ============================================================= -->
+<div id="game-screen" class="hidden-screen fixed inset-0 z-10">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="absolute top-0 left-0 right-0 p-2 md:p-3 flex flex-wrap items-center gap-2 md:gap-3 pointer-events-none">
+    <div class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2">
+      <span class="text-cyan-300 text-xs font-semibold">คะแนน</span>
+      <span id="hud-score" class="text-white font-extrabold text-base md:text-lg">0</span>
+    </div>
+    <div class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2">
+      <span class="text-rose-300 text-xs font-semibold">พลัง</span>
+      <div class="health-bar-outer w-24 md:w-32 h-3 rounded-full overflow-hidden">
+        <div id="hud-health" class="health-bar-inner h-full rounded-full" style="width:100%"></div>
+      </div>
+    </div>
+    <div class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2">
+      <span class="text-amber-300 text-xs font-semibold">ด่าน</span>
+      <span id="hud-progress" class="text-white font-extrabold text-sm md:text-base">1/20</span>
+    </div>
+    <div id="hud-category-chip" class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2">
+      <span id="hud-category-dot" class="w-2.5 h-2.5 rounded-full" style="background:#14b8a6"></span>
+      <span id="hud-category" class="text-white font-bold text-xs md:text-sm">Infection Control</span>
+    </div>
+    <div id="hud-streak-chip" class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2 hidden">
+      <span class="text-orange-300 text-xs font-semibold">ลูกโซ่</span>
+      <span id="hud-streak" class="text-white font-extrabold text-sm streak-pulse">x2</span>
+    </div>
+    <div class="hud-chip rounded-xl px-3 py-1.5 flex items-center gap-2">
+      <span class="text-emerald-300 text-xs font-semibold">เช็คพอยต์</span>
+      <span id="hud-checkpoint" class="text-white font-bold text-xs md:text-sm">0</span>
+    </div>
+  </div>
+
+  <!-- Floating warning text -->
+  <div id="float-warn-container" class="absolute inset-0 pointer-events-none"></div>
+
+  <!-- Touch controls -->
+  <div id="touch-controls" class="absolute bottom-0 left-0 right-0 p-3 md:p-4 flex justify-between items-end pointer-events-none">
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="btn-left" class="touch-btn w-16 h-16 md:w-20 md:h-20 rounded-2xl text-3xl font-bold">◀</button>
+      <button id="btn-right" class="touch-btn w-16 h-16 md:w-20 md:h-20 rounded-2xl text-3xl font-bold">▶</button>
+    </div>
+    <button id="btn-jump" class="touch-btn w-20 h-20 md:w-24 md:h-24 rounded-full text-2xl font-bold pointer-events-auto">⤴<br><span class="text-xs">กระโดด</span></button>
+  </div>
+
+  <!-- Camera preview -->
+  <div id="cam-preview-wrap" class="hidden absolute top-2 right-2 w-28 h-20 md:w-40 md:h-30 rounded-xl overflow-hidden border border-white/15 shadow-lg z-20">
+    <video id="cam-preview" class="w-full h-full object-cover" autoplay playsinline muted></video>
+    <canvas id="cam-overlay" class="absolute inset-0 w-full h-full"></canvas>
+    <div class="absolute bottom-0 left-0 right-0 bg-black/50 text-[10px] text-cyan-200 text-center py-0.5">AR Active</div>
+  </div>
+
+  <!-- Status toast -->
+  <div id="status-toast" class="absolute top-20 left-1/2 -translate-x-1/2 bg-slate-900/80 border border-white/10 text-white text-xs md:text-sm px-4 py-2 rounded-xl hidden z-30"></div>
+</div>
+
+<!-- ============================================================= -->
+<!-- QUIZ MODAL                                                    -->
+<!-- ============================================================= -->
+<div id="quiz-modal" class="hidden-screen fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 modal-backdrop">
+  <div class="modal-card modal-in w-full max-w-2xl rounded-3xl p-5 md:p-7 max-h-[92vh] overflow-auto">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <span id="quiz-topic-dot" class="w-3 h-3 rounded-full"></span>
+        <span id="quiz-topic" class="text-white font-bold text-sm md:text-base">Topic</span>
+      </div>
+      <span id="quiz-counter" class="text-slate-400 text-xs">คำถามที่ 1/20</span>
+    </div>
+
+    <!-- Skill Card -->
+    <div id="skill-card-wrap" class="flex justify-center mb-4"></div>
+
+    <!-- Question -->
+    <h2 id="quiz-question" class="text-white text-base md:text-xl font-bold leading-relaxed mb-4"></h2>
+
+    <!-- Choices -->
+    <div id="quiz-choices" class="grid grid-cols-1 gap-2 mb-4"></div>
+
+    <!-- Explanation (hidden until answered) -->
+    <div id="quiz-explain" class="hidden bg-slate-800/60 border border-white/10 rounded-xl p-3 mb-3">
+      <div class="flex items-start gap-2">
+        <span id="explain-icon" class="text-xl">💡</span>
+        <p id="explain-text" class="text-slate-200 text-sm leading-relaxed"></p>
+      </div>
+    </div>
+
+    <!-- Action buttons -->
+    <div class="flex gap-2">
+      <button id="quiz-retry" class="hidden btn-ghost text-white font-bold py-3 rounded-xl flex-1">ลองอีกครั้ง</button>
+      <button id="quiz-continue" class="hidden btn-primary text-white font-bold py-3 rounded-xl flex-1">ดำเนินการต่อ →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================= -->
+<!-- FINAL SCREEN                                                  -->
+<!-- ============================================================= -->
+<div id="final-screen" class="hidden-screen menu-bg fixed inset-0 z-50 flex items-center justify-center p-4 overflow-auto">
+  <div class="blob floaty" style="width:300px;height:300px;background:#f59e0b;top:-80px;right:-80px;"></div>
+  <div class="blob floaty" style="width:260px;height:260px;background:#22c55e;bottom:-60px;left:-60px;animation-delay:1s;"></div>
+
+  <div class="relative w-full max-w-2xl bg-slate-900/80 border border-white/10 rounded-3xl p-6 md:p-10 shadow-2xl text-center">
+    <div class="text-6xl md:text-7xl mb-2 badge-shine">🏆</div>
+    <h2 class="text-2xl md:text-3xl font-extrabold text-white">ภารกิจสำเร็จ!</h2>
+    <p class="text-amber-300 font-bold text-lg mt-1">Nursing Safety Hero</p>
+    <p class="text-slate-300 text-sm mt-2">คุณได้ฝึกฝนทักษะพยาบาลพื้นฐานผ่าน 20 ด่านความรู้เรียบร้อยแล้ว</p>
+
+    <div class="grid grid-cols-3 gap-3 my-6">
+      <div class="bg-slate-800/60 rounded-2xl p-4">
+        <div class="text-cyan-300 text-xs font-semibold">คะแนนรวม</div>
+        <div id="final-score" class="text-white text-2xl font-extrabold">0</div>
+      </div>
+      <div class="bg-slate-800/60 rounded-2xl p-4">
+        <div class="text-emerald-300 text-xs font-semibold">ตอบถูก</div>
+        <div id="final-correct" class="text-white text-2xl font-extrabold">0/20</div>
+      </div>
+      <div class="bg-slate-800/60 rounded-2xl p-4">
+        <div class="text-orange-300 text-xs font-semibold">ลูกโซ่สูงสุด</div>
+        <div id="final-streak" class="text-white text-2xl font-extrabold">0</div>
+      </div>
+    </div>
+
+    <div class="bg-slate-800/60 rounded-2xl p-4 text-left mb-5">
+      <div class="text-cyan-300 text-xs font-semibold mb-2">หัวข้อที่ได้ฝึกฝน</div>
+      <div id="final-topics" class="flex flex-wrap gap-2"></div>
+    </div>
+
+    <div class="flex flex-col md:flex-row gap-3">
+      <button id="btn-restart" class="btn-primary text-white font-bold py-4 rounded-2xl text-lg flex-1">เริ่มภารกิจใหม่</button>
+      <button id="btn-back-home" class="btn-ghost text-white font-bold py-4 rounded-2xl text-lg flex-1">กลับหน้าหลัก</button>
+    </div>
+    <p class="text-slate-400 text-xs mt-4">เกมนี้เพื่อการเรียนรู้เท่านั้น ไม่แทนการตัดสินใจทางคลินิก</p>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   NURSING ADVENTURE AR - SINGLE FILE GAME
+   ES6 OOP, Canvas vector graphics, MediaPipe Hands (optional),
+   Tone.js (optional), Tailwind CDN.
+   ================================================================ */
+
+/* ----------------------------------------------------------------
+   0. SHARED CONSTANTS & DATA
+   ---------------------------------------------------------------- */
+const CATEGORIES = {
+  infection:    { name: "Infection Control",       th: "การควบคุมการติดเชื้อ", color: "#14b8a6", icon: "🧼" },
+  vitals:       { name: "Vital Signs",             th: "สัญญาณชีพ",            color: "#3b82f6", icon: "❤️" },
+  safety:       { name: "Patient Safety",          th: "ความปลอดภัยผู้ป่วย",   color: "#22c55e", icon: "🛡️" },
+  medication:   { name: "Medication Safety",       th: "ความปลอดภัยยา",        color: "#8b5cf6", icon: "💊" },
+  communication:{ name: "Communication",           th: "การสื่อสาร",            color: "#ec4899", icon: "💬" },
+  basic:        { name: "Basic Care",              th: "การพยาบาลพื้นฐาน",     color: "#f97316", icon: "🛏️" },
+  emergency:    { name: "Emergency Care",          th: "การดูแลฉุกเฉิน",       color: "#ef4444", icon: "🚨" },
+  documentation:{ name: "Documentation",           th: "การบันทึก",             color: "#6366f1", icon: "📝" },
+  ethics:       { name: "Ethics",                  th: "จริยธรรม",              color: "#f59e0b", icon: "⚖️" },
+  mental:       { name: "Mental Health Support",   th: "สุขภาพจิต",             color: "#06b6d4", icon: "🧠" }
+};
+
+const QUESTIONS = [
+  { id:1, cat:"infection", card:"procedure",
+    q:"ก่อนและหลังสัมผัสผู้ป่วย พยาบาลควรปฏิบัติสิ่งใดเป็นอันดับสำคัญ?",
+    choices:["ล้างมือหรือทำความสะอาดมือ","เปิดหน้าต่าง","จัดโต๊ะข้างเตียง","ปิดไฟในห้อง"],
+    correct:0, skill:"Hand Hygiene",
+    explain:"การทำความสะอาดมือช่วยลดการแพร่กระจายเชื้อและเป็นหลักพื้นฐานของการป้องกันการติดเชื้อ" },
+  { id:2, cat:"infection", card:"procedure",
+    q:"อุปกรณ์ป้องกันส่วนบุคคลหรือ PPE มีจุดประสงค์หลักเพื่ออะไร?",
+    choices:["เพิ่มความเร็วในการทำงาน","ป้องกันการสัมผัสเชื้อหรือสารคัดหลั่ง","ทำให้ผู้ป่วยรู้สึกสนุก","ใช้แทนการล้างมือได้เสมอ"],
+    correct:1, skill:"PPE Protection",
+    explain:"PPE ช่วยลดความเสี่ยงจากการสัมผัสเชื้อ แต่ไม่สามารถใช้แทนการล้างมือได้" },
+  { id:3, cat:"vitals", card:"data",
+    q:"สัญญาณชีพพื้นฐานประกอบด้วยอะไรบ้าง?",
+    choices:["อุณหภูมิ ชีพจร การหายใจ ความดันโลหิต","น้ำหนัก ส่วนสูง สีผม","ชื่อ อายุ เบอร์โทรศัพท์","อาหารและเวลาเข้านอน"],
+    correct:0, skill:"Vital Signs",
+    explain:"สัญญาณชีพพื้นฐานใช้ประเมินสภาพร่างกายเบื้องต้นของผู้ป่วย" },
+  { id:4, cat:"vitals", card:"data",
+    q:"เมื่อวัดความดันโลหิต ควรให้ผู้ป่วยอยู่ในสภาพใด?",
+    choices:["วิ่งก่อนวัดทันที","นั่งพักอย่างเหมาะสมและวางแขนในระดับที่ถูกต้อง","ยืนบนเก้าอี้","กลั้นหายใจตลอดเวลา"],
+    correct:1, skill:"BP Measurement",
+    explain:"การจัดท่าที่เหมาะสมช่วยให้ผลการวัดความดันโลหิตน่าเชื่อถือขึ้น" },
+  { id:5, cat:"safety", card:"decision",
+    q:"ก่อนให้ยาแก่ผู้ป่วย ควรตรวจสอบอะไรเป็นหลัก?",
+    choices:["ชื่อผู้ป่วยและข้อมูลยาตามหลักความปลอดภัย","สีผ้าห่ม","จำนวนญาติในห้อง","รายการโทรทัศน์"],
+    correct:0, skill:"Patient ID Check",
+    explain:"การตรวจสอบผู้ป่วยและข้อมูลยาช่วยลดความเสี่ยงจากการให้ยาผิด" },
+  { id:6, cat:"safety", card:"decision",
+    q:"หากพบพื้นเปียกในหอผู้ป่วย ควรทำอย่างไร?",
+    choices:["เดินข้ามไปเฉย ๆ","แจ้งเตือน กั้นพื้นที่ และประสานให้ทำความสะอาด","ปิดไฟเพื่อไม่ให้เห็น","วางของทับไว้"],
+    correct:1, skill:"Fall Prevention",
+    explain:"การจัดการพื้นที่เสี่ยงช่วยป้องกันการลื่นล้มของผู้ป่วยและบุคลากร" },
+  { id:7, cat:"medication", card:"decision",
+    q:"หลัก “ถูกคน ถูกยา ถูกขนาด ถูกเวลา ถูกวิธี” เกี่ยวข้องกับเรื่องใด?",
+    choices:["ความปลอดภัยในการให้ยา","การจัดดอกไม้","การทำความสะอาดพื้น","การนับจำนวนเตียง"],
+    correct:0, skill:"5 Rights of Medication",
+    explain:"หลักความถูกต้องในการให้ยาเป็นแนวทางสำคัญในการป้องกัน medication error" },
+  { id:8, cat:"medication", card:"decision",
+    q:"หากฉลากยาหรือคำสั่งยาไม่ชัดเจน พยาบาลควรทำอย่างไร?",
+    choices:["เดาและให้ยาตามประสบการณ์","หยุดตรวจสอบและสอบถามผู้มีอำนาจหรือผู้สั่งยา","ให้ยาครึ่งหนึ่งก่อน","ไม่ต้องบันทึก"],
+    correct:1, skill:"Medication Clarify",
+    explain:"เมื่อข้อมูลยาไม่ชัดเจนต้องตรวจสอบก่อนเสมอเพื่อความปลอดภัยของผู้ป่วย" },
+  { id:9, cat:"communication", card:"communication",
+    q:"การสื่อสารเชิงบำบัดควรมีลักษณะใด?",
+    choices:["ฟังอย่างตั้งใจ ใช้คำพูดสุภาพ และเคารพผู้ป่วย","พูดขัดผู้ป่วยบ่อย ๆ","ตำหนิผู้ป่วย","ใช้ศัพท์ยากตลอดเวลา"],
+    correct:0, skill:"Therapeutic Communication",
+    explain:"การฟังและสื่อสารอย่างเคารพช่วยสร้างความไว้วางใจระหว่างพยาบาลกับผู้ป่วย" },
+  { id:10, cat:"communication", card:"communication",
+    q:"เมื่อผู้ป่วยแสดงความกังวล พยาบาลควรตอบสนองอย่างไร?",
+    choices:["เพิกเฉย","รับฟัง สะท้อนความรู้สึก และให้ข้อมูลที่เหมาะสม","บอกว่าไม่ต้องคิดมากเสมอ","รีบเดินออกจากห้อง"],
+    correct:1, skill:"Active Listening",
+    explain:"การรับฟังและสะท้อนความรู้สึกเป็นส่วนหนึ่งของการดูแลแบบองค์รวม" },
+  { id:11, cat:"basic", card:"procedure",
+    q:"การจัดท่าผู้ป่วยที่นอนนานมีประโยชน์หลักอย่างไร?",
+    choices:["ลดความเสี่ยงแผลกดทับและส่งเสริมความสบาย","ทำให้เตียงดูสวยเท่านั้น","เพิ่มเสียงรบกวน","ลดการสื่อสาร"],
+    correct:0, skill:"Positioning Care",
+    explain:"การเปลี่ยนท่าและจัดท่าช่วยลดแรงกดและป้องกันภาวะแทรกซ้อน" },
+  { id:12, cat:"basic", card:"procedure",
+    q:"การดูแลความสะอาดร่างกายผู้ป่วยมีความสำคัญเพราะอะไร?",
+    choices:["ช่วยส่งเสริมสุขอนามัย ความสบาย และลดความเสี่ยงการติดเชื้อ","ทำให้ผู้ป่วยเหนื่อยมากขึ้น","ใช้แทนการรักษาทุกชนิด","ไม่จำเป็นในโรงพยาบาล"],
+    correct:0, skill:"Hygiene Care",
+    explain:"การดูแลสุขอนามัยเป็นพื้นฐานของการพยาบาลและส่งเสริมศักดิ์ศรีของผู้ป่วย" },
+  { id:13, cat:"emergency", card:"start",
+    q:"หากพบผู้ป่วยหมดสติ ควรทำสิ่งใดในขั้นต้นตามหลักความปลอดภัย?",
+    choices:["ประเมินความปลอดภัย เรียกขอความช่วยเหลือ และประเมินการตอบสนอง","ปล่อยไว้คนเดียว","ให้ดื่มน้ำทันที","เขย่ารุนแรงตลอดเวลา"],
+    correct:0, skill:"First Response",
+    explain:"การประเมินสถานการณ์และขอความช่วยเหลือเป็นขั้นตอนสำคัญในการตอบสนองภาวะฉุกเฉิน" },
+  { id:14, cat:"emergency", card:"start",
+    q:"หมายเลขหรือระบบเรียกทีมช่วยเหลือฉุกเฉินในสถานพยาบาลควรเป็นอย่างไร?",
+    choices:["ต้องทราบตามนโยบายของหน่วยงาน","ไม่จำเป็นต้องรู้","ใช้เบอร์ส่วนตัวของเพื่อนเท่านั้น","รอจนกว่าจะมีคนมาเอง"],
+    correct:0, skill:"Emergency Code",
+    explain:"แต่ละสถานพยาบาลมีระบบเรียกฉุกเฉินที่บุคลากรควรทราบและปฏิบัติตาม" },
+  { id:15, cat:"documentation", card:"data",
+    q:"การบันทึกทางการพยาบาลควรมีลักษณะใด?",
+    choices:["ถูกต้อง ชัดเจน ทันเวลา และตรวจสอบได้","เขียนย้อนหลังโดยไม่ระบุเวลา","ใช้คำคลุมเครือ","ไม่ต้องบันทึกหากงานยุ่ง"],
+    correct:0, skill:"Accurate Documentation",
+    explain:"การบันทึกที่ดีช่วยให้การดูแลต่อเนื่องและเป็นหลักฐานทางวิชาชีพ" },
+  { id:16, cat:"documentation", card:"data",
+    q:"หากทำหัตถการหรือให้การพยาบาลแล้ว ควรทำอะไรต่อ?",
+    choices:["บันทึกการดูแลและการตอบสนองของผู้ป่วยตามความเหมาะสม","ลืมไปได้เลย","บันทึกเฉพาะเมื่อมีปัญหาใหญ่","ให้ผู้ป่วยบันทึกเองเสมอ"],
+    correct:0, skill:"Care Documentation",
+    explain:"การบันทึกหลังการดูแลช่วยให้ทีมสุขภาพติดตามผลและวางแผนการดูแลต่อได้" },
+  { id:17, cat:"ethics", card:"communication",
+    q:"การรักษาความลับของผู้ป่วยหมายถึงอะไร?",
+    choices:["ไม่เปิดเผยข้อมูลผู้ป่วยโดยไม่มีเหตุผลหรือสิทธิที่เหมาะสม","เล่าเรื่องผู้ป่วยให้คนทั่วไปฟัง","โพสต์ข้อมูลผู้ป่วยลงสื่อสังคมออนไลน์","เปิดเวชระเบียนให้ทุกคนดู"],
+    correct:0, skill:"Confidentiality",
+    explain:"การรักษาความลับเป็นหลักจริยธรรมสำคัญในวิชาชีพพยาบาล" },
+  { id:18, cat:"ethics", card:"communication",
+    q:"การเคารพศักดิ์ศรีผู้ป่วยควรแสดงออกอย่างไร?",
+    choices:["ให้เกียรติ รับฟัง และดูแลด้วยความสุภาพ","พูดล้อเลียน","ตัดสินผู้ป่วยจากรูปลักษณ์","ไม่สนใจความต้องการพื้นฐาน"],
+    correct:0, skill:"Dignity & Respect",
+    explain:"ผู้ป่วยทุกคนควรได้รับการดูแลอย่างเคารพและเท่าเทียม" },
+  { id:19, cat:"mental", card:"communication",
+    q:"เมื่อผู้ป่วยรู้สึกเครียดหรือกลัว พยาบาลควรทำอย่างไร?",
+    choices:["รับฟังอย่างสงบ ให้กำลังใจ และแจ้งทีมสุขภาพเมื่อจำเป็น","บอกให้หยุดรู้สึกทันที","หัวเราะใส่","เดินหนี"],
+    correct:0, skill:"Emotional Support",
+    explain:"การสนับสนุนด้านจิตใจเป็นส่วนหนึ่งของการดูแลแบบองค์รวม" },
+  { id:20, cat:"mental", card:"communication",
+    q:"สิ่งใดเป็นสัญญาณว่าผู้ป่วยอาจต้องการการดูแลด้านจิตใจเพิ่มเติม?",
+    choices:["เศร้ามาก วิตกกังวลมาก หรือแสดงความสิ้นหวัง","ชอบสีฟ้า","ต้องการอ่านหนังสือ","ถามเวลาอาหาร"],
+    correct:0, skill:"Mental Health Awareness",
+    explain:"สัญญาณความทุกข์ทางใจควรได้รับการรับฟัง ประเมิน และส่งต่อทีมที่เหมาะสม" }
+];
+
+/* ----------------------------------------------------------------
+   1. AUDIO MANAGER (Tone.js, graceful fallback)
+   ---------------------------------------------------------------- */
+class AudioManager {
+  constructor(){
+    this.ready = false;
+    this.muted = false;
+    this._tryInit();
+  }
+  _tryInit(){
+    try{
+      if(typeof Tone !== "undefined"){
+        // We create synths lazily on first user gesture
+        this._initSynths();
+      }
+    }catch(e){ this.ready=false; }
+  }
+  _initSynths(){
+    try{
+      this.synth = new Tone.PolySynth(Tone.Synth, {
+        oscillator:{ type:"square" },
+        envelope:{ attack:.005, decay:.08, sustain:.15, release:.08 },
+        volume:-14
+      }).toDestination();
+      this.bass = new Tone.Synth({
+        oscillator:{ type:"triangle" },
+        envelope:{ attack:.005, decay:.1, sustain:.1, release:.1 },
+        volume:-18
+      }).toDestination();
+      this.ready = true;
+    }catch(e){ this.ready=false; }
+  }
+  async resume(){
+    if(typeof Tone === "undefined") return;
+    try{
+      if(Tone.context.state !== "running"){ await Tone.start(); }
+      if(!this.ready) this._initSynths();
+    }catch(e){ /* silent */ }
+  }
+  _play(notes, dur=0.12, type="synth"){
+    if(!this.ready || this.muted) return;
+    try{
+      const inst = type==="bass"?this.bass:this.synth;
+      const now = Tone.now();
+      notes.forEach((n,i)=> inst.triggerAttackRelease(n, dur, now + i*0.09));
+    }catch(e){}
+  }
+  jump(){ this._play(["C5","E5"], 0.08); }
+  coin(){ this._play(["E5","G5","C6"], 0.07); }
+  correct(){ this._play(["G4","C5","E5","G5","C6"], 0.10); }
+  wrong(){ this._play(["E3","Bb2"], 0.18, "bass"); }
+  hurt(){ this._play(["A2","E2"], 0.18, "bass"); }
+  checkpoint(){ this._play(["C5","E5","G5","C6","E6"], 0.10); }
+  win(){ this._play(["C5","E5","G5","C6","E5","G5","C6"], 0.12); }
+}
+
+/* ----------------------------------------------------------------
+   2. INPUT MANAGER (keyboard + touch + AR flags)
+   ---------------------------------------------------------------- */
+class InputManager {
+  constructor(){
+    this.left=false; this.right=false; this.jump=false;
+    this._jumpQueue=0;
+    this._bindKeyboard();
+  }
+  _bindKeyboard(){
+    window.addEventListener("keydown",(e)=>{
+      const k = e.key.toLowerCase();
+      if(k==="arrowleft"||k==="a"){ this.left=true; e.preventDefault(); }
+      else if(k==="arrowright"||k==="d"){ this.right=true; e.preventDefault(); }
+      else if(k===" "||k==="w"||k==="arrowup"){ this._pulseJump(); e.preventDefault(); }
+    });
+    window.addEventListener("keyup",(e)=>{
+      const k = e.key.toLowerCase();
+      if(k==="arrowleft"||k==="a") this.left=false;
+      else if(k==="arrowright"||k==="d") this.right=false;
+    });
+  }
+  _pulseJump(){ this.jump=true; this._jumpQueue = 1; setTimeout(()=>{ this.jump=false; }, 120); }
+  bindTouch(leftEl, rightEl, jumpEl){
+    const on = (el, set, key)=>{
+      el.addEventListener("touchstart",(e)=>{ e.preventDefault(); set(true); if(key==="jump") this._pulseJump(); }, {passive:false});
+      el.addEventListener("touchend",(e)=>{ e.preventDefault(); set(false); }, {passive:false});
+      el.addEventListener("mousedown",(e)=>{ e.preventDefault(); set(true); if(key==="jump") this._pulseJump(); });
+      el.addEventListener("mouseup",(e)=>{ e.preventDefault(); set(false); });
+      el.addEventListener("mouseleave",()=> set(false));
+    };
+    on(leftEl,(v)=> this.left=v, "left");
+    on(rightEl,(v)=> this.right=v, "right");
+    on(jumpEl,(v)=>{ /* jump handled by pulse */ }, "jump");
+  }
+  // AR-driven input
+  setAR(action){
+    if(action==="left"){ this.left=true; this.right=false; }
+    else if(action==="right"){ this.right=true; this.left=false; }
+    else if(action==="jump"){ this._pulseJump(); }
+    else if(action==="idle"){ this.left=false; this.right=false; }
+  }
+}
+
+/* ----------------------------------------------------------------
+   3. AR HAND CONTROLLER (MediaPipe Hands, graceful fallback)
+   ---------------------------------------------------------------- */
+class ARHandController {
+  constructor(videoEl, overlayEl, onReady, onFail, onGesture){
+    this.video = videoEl;
+    this.overlay = overlayEl;
+    this.onReady = onReady;
+    this.onFail = onFail;
+    this.onGesture = onGesture;
+    this.active = false;
+    this.lastGesture = null;
+    this.lastGestureTime = 0;
+    this.cooldown = 220; // ms between gesture triggers (lower = more responsive)
+    this.sensitivity = 1.0; // multiplier - higher = more sensitive
+    this.lastSeenGesture = null;
+    this.gestureBuffer = []; // rolling buffer for stable detection
+    this._drawingCtx = overlayEl.getContext("2d");
+  }
+  async start(){
+    try{
+      if(typeof Hands === "undefined" || typeof Camera === "undefined"){
+        throw new Error("MediaPipe not loaded");
+      }
+      this.hands = new Hands({ locateFile:(f)=> `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+      this.hands.setOptions({
+        maxNumHands:1,
+        modelComplexity:1,           // higher accuracy for stable tracking
+        minDetectionConfidence:0.5,  // lower = more sensitive (was 0.7)
+        minTrackingConfidence:0.4    // lower = smoother tracking (was 0.6)
+      });
+      this.hands.onResults((r)=> this._onResults(r));
+
+      this.camera = new Camera(this.video, {
+        onFrame: async ()=>{ try{ await this.hands.send({image:this.video}); }catch(e){} },
+        width:480, height:360        // higher resolution for better detection
+      });
+      await this.camera.start();
+      this.active = true;
+      this.onReady && this.onReady();
+    }catch(e){
+      console.warn("AR failed:", e);
+      this.active = false;
+      this.onFail && this.onFail(e);
+    }
+  }
+  _onResults(results){
+    const ctx = this._drawingCtx;
+    const w = this.overlay.width = this.overlay.clientWidth;
+    const h = this.overlay.height = this.overlay.clientHeight;
+    ctx.clearRect(0,0,w,h);
+    if(!results.multiHandLandmarks || results.multiHandLandmarks.length===0){
+      // No hand: clear sticky left/right movement so player doesn't drift
+      if(this.lastGesture === "left" || this.lastGesture === "right"){
+        this.lastGesture = null;
+        this.onGesture && this.onGesture("idle");
+      }
+      return;
+    }
+    const lm = results.multiHandLandmarks[0];
+    // draw skeleton
+    ctx.strokeStyle = "rgba(34,211,238,.8)";
+    ctx.lineWidth = 2;
+    const connections = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],
+      [0,17]
+    ];
+    connections.forEach(([a,b])=>{
+      ctx.beginPath();
+      ctx.moveTo(lm[a].x*w, lm[a].y*h);
+      ctx.lineTo(lm[b].x*w, lm[b].y*h);
+      ctx.stroke();
+    });
+    lm.forEach(p=>{
+      ctx.fillStyle = "#22d3ee";
+      ctx.beginPath(); ctx.arc(p.x*w, p.y*h, 3, 0, Math.PI*2); ctx.fill();
+    });
+
+    const rawGesture = this._classify(lm);
+    // Rolling buffer (length 3) for smoothing - reduces flicker false-positives
+    this.gestureBuffer.push(rawGesture);
+    if(this.gestureBuffer.length > 3) this.gestureBuffer.shift();
+    // Use majority vote from buffer; null if no consensus
+    let gesture = null;
+    const counts = {};
+    this.gestureBuffer.forEach(g=>{ if(g) counts[g] = (counts[g]||0)+1; });
+    let maxCount = 0;
+    Object.entries(counts).forEach(([g,c])=>{ if(c > maxCount){ maxCount = c; gesture = g; } });
+    // Need at least 2 of 3 frames agreeing to confirm a gesture
+    if(maxCount < 2) gesture = this.lastSeenGesture; // keep last action if uncertain
+    if(gesture !== this.lastSeenGesture){
+      this.lastSeenGesture = gesture;
+      const now = performance.now();
+      if(now - this.lastGestureTime > this.cooldown){
+        this.lastGesture = gesture;
+        this.lastGestureTime = now;
+        this.onGesture && this.onGesture(gesture || "idle");
+      } else if(!gesture) {
+        // Even during cooldown, allow idle (stop moving) for safety
+        this.onGesture && this.onGesture("idle");
+      }
+    }
+  }
+  _classify(lm){
+    // Higher sensitivity (s>1) = smaller thresholds = easier to trigger gestures
+    const s = this.sensitivity;
+    // finger extended check: tip y < pip y (image coords, smaller y = up)
+    const extThresh = 0.012 / s;       // was 0.02 - now more sensitive
+    const isExt = (tip, pip)=> lm[tip].y < lm[pip].y - extThresh;
+    const thumbExt = Math.abs(lm[4].x - lm[2].x) > (0.05 / s);
+    const indexExt = isExt(8,6);
+    const middleExt = isExt(12,10);
+    const ringExt = isExt(16,14);
+    const pinkyExt = isExt(20,18);
+
+    const extCount = [indexExt,middleExt,ringExt,pinkyExt].filter(Boolean).length;
+    // Pinch: thumb tip close to index tip
+    const pinchDist = Math.hypot(lm[4].x-lm[8].x, lm[4].y-lm[8].y);
+    const pinchThresh = 0.08 * s;       // was 0.05 - now easier to trigger pinch
+    if(pinchDist < pinchThresh && !middleExt && !ringExt) return "jump";
+    if(extCount >= 3) return "right";   // was 4 - now open palm triggers easier
+    if(extCount === 0) return "left";   // fist (ignore thumb for easier trigger)
+    return null;
+  }
+}
+
+/* ----------------------------------------------------------------
+   4. PARTICLE SYSTEM
+   ---------------------------------------------------------------- */
+class ParticleSystem {
+  constructor(){ this.particles = []; }
+  burst(x,y,color,count=20,opts={}){
+    const speed = opts.speed || 4;
+    const life = opts.life || 50;
+    const gravity = opts.gravity !== undefined ? opts.gravity : 0.15;
+    for(let i=0;i<count;i++){
+      const a = Math.random()*Math.PI*2;
+      const s = Math.random()*speed + 1;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(a)*s,
+        vy: Math.sin(a)*s - 1,
+        life, maxLife: life,
+        color, size: Math.random()*3+2,
+        gravity
+      });
+    }
+  }
+  update(){
+    for(let i=this.particles.length-1;i>=0;i--){
+      const p = this.particles[i];
+      p.x += p.vx; p.y += p.vy; p.vy += p.gravity; p.life--;
+      if(p.life<=0) this.particles.splice(i,1);
+    }
+  }
+  draw(ctx, camX){
+    this.particles.forEach(p=>{
+      const alpha = Math.max(0, p.life/p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x - camX, p.y, p.size, 0, Math.PI*2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ----------------------------------------------------------------
+   5. PLAYER (Nurse Hero)
+   ---------------------------------------------------------------- */
+class Player {
+  constructor(x,y){
+    this.x=x; this.y=y;
+    this.w=34; this.h=52;
+    this.vx=0; this.vy=0;
+    this.onGround=false;
+    this.facing=1;
+    this.runPhase=0;
+    this.stethoscopeSway=0;
+    this.health=100; this.maxHealth=100;
+    this.invincibleTimer=0;
+    this.speedBoostTimer=0;
+    this.auraTimer=0; this.auraColor=null;
+    this.hurtFlash=0;
+  }
+  update(input, world){
+    const baseSpeed = 3.4;
+    const speed = baseSpeed * (this.speedBoostTimer>0 ? 1.6 : 1);
+    let mx = 0;
+    if(input.left){ mx -= 1; this.facing = -1; }
+    if(input.right){ mx += 1; this.facing = 1; }
+    this.vx = mx * speed;
+
+    if(input.jump && this.onGround){
+      this.vy = -10.5;
+      this.onGround = false;
+      window._game && window._game.audio.jump();
+    }
+    this.vy += 0.55; // gravity
+    if(this.vy > 14) this.vy = 14;
+
+    // Horizontal move + collide
+    this.x += this.vx;
+    this._collideX(world);
+    // Vertical move + collide
+    this.y += this.vy;
+    this.onGround = false;
+    this._collideY(world);
+
+    // Animation
+    if(Math.abs(this.vx) > 0.1){ this.runPhase += 0.28; }
+    else { this.runPhase *= 0.8; }
+    this.stethoscopeSway = this.stethoscopeSway*0.85 + (this.vx*0.06)*0.15;
+
+    if(this.invincibleTimer>0) this.invincibleTimer--;
+    if(this.speedBoostTimer>0) this.speedBoostTimer--;
+    if(this.auraTimer>0) this.auraTimer--;
+    if(this.hurtFlash>0) this.hurtFlash--;
+
+    // World bounds
+    if(this.x < 0) this.x = 0;
+    if(this.x + this.w > world.width) this.x = world.width - this.w;
+  }
+  _collideX(world){
+    for(const p of world.platforms){
+      if(this._rectHit(p)){
+        if(this.vx>0) this.x = p.x - this.w;
+        else if(this.vx<0) this.x = p.x + p.w;
+        this.vx = 0;
+      }
+    }
+  }
+  _collideY(world){
+    for(const p of world.platforms){
+      if(this._rectHit(p)){
+        if(this.vy>0){ this.y = p.y - this.h; this.vy=0; this.onGround=true; }
+        else if(this.vy<0){ this.y = p.y + p.h; this.vy=0; }
+      }
+    }
+  }
+  _rectHit(p){
+    return this.x < p.x + p.w && this.x + this.w > p.x &&
+           this.y < p.y + p.h && this.y + this.h > p.y;
+  }
+  takeDamage(amount){
+    if(this.invincibleTimer>0) return false;
+    this.health -= amount;
+    this.hurtFlash = 24;
+    this.invincibleTimer = 40;
+    if(this.health < 0) this.health = 0;
+    return true;
+  }
+  setAura(color, frames){ this.auraColor = color; this.auraTimer = frames; }
+  draw(ctx, camX){
+    const px = this.x - camX;
+    const py = this.y;
+    const t = this.runPhase;
+    const moving = Math.abs(this.vx) > 0.1;
+    const onGround = this.onGround;
+
+    // Aura
+    if(this.auraTimer>0 && this.auraColor){
+      ctx.save();
+      const g = ctx.createRadialGradient(px+this.w/2, py+this.h/2, 4, px+this.w/2, py+this.h/2, 50);
+      g.addColorStop(0, this.auraColor+"aa");
+      g.addColorStop(1, this.auraColor+"00");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(px+this.w/2, py+this.h/2, 50, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Hurt flash
+    if(this.hurtFlash>0 && Math.floor(this.hurtFlash/3)%2===0){
+      ctx.globalAlpha = 0.5;
+    }
+
+    const cx = px + this.w/2;
+    const headR = 11;
+    const headCY = py + 12;
+
+    // Legs (with sine wave for running)
+    const legSwing = moving && onGround ? Math.sin(t)*7 : (onGround?0:4);
+    ctx.strokeStyle = "#1e3a8a";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    // left leg
+    ctx.beginPath();
+    ctx.moveTo(cx-4, py+38);
+    ctx.lineTo(cx-4 - legSwing, py+52);
+    ctx.stroke();
+    // right leg
+    ctx.beginPath();
+    ctx.moveTo(cx+4, py+38);
+    ctx.lineTo(cx+4 + legSwing, py+52);
+    ctx.stroke();
+    // shoes
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath(); ctx.ellipse(cx-4 - legSwing, py+53, 5, 3, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx+4 + legSwing, py+53, 5, 3, 0, 0, Math.PI*2); ctx.fill();
+
+    // Body (uniform)
+    ctx.fillStyle = "#eff6ff";
+    ctx.beginPath();
+    ctx.roundRect(cx-12, py+20, 24, 22, 6);
+    ctx.fill();
+    // Uniform accent (light blue collar)
+    ctx.fillStyle = "#bfdbfe";
+    ctx.beginPath();
+    ctx.moveTo(cx-8, py+20);
+    ctx.lineTo(cx+8, py+20);
+    ctx.lineTo(cx+5, py+25);
+    ctx.lineTo(cx-5, py+25);
+    ctx.closePath();
+    ctx.fill();
+    // Name badge
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(cx + (this.facing>0?3:-9), py+27, 6, 4);
+
+    // Arms (swing while moving)
+    const armSwing = moving && onGround ? Math.sin(t)*6 : (onGround?0:Math.sin(t*0.3)*2);
+    ctx.strokeStyle = "#fde68a"; // skin
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx-10, py+24);
+    ctx.lineTo(cx-12 - armSwing, py+34);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx+10, py+24);
+    ctx.lineTo(cx+12 + armSwing, py+34);
+    ctx.stroke();
+
+    // Stethoscope (around neck)
+    const sway = this.stethoscopeSway;
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx-6, py+22);
+    ctx.bezierCurveTo(cx-10+sway, py+30, cx-8+sway, py+38, cx-4+sway*0.5, py+40);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx+6, py+22);
+    ctx.bezierCurveTo(cx+10+sway, py+30, cx+8+sway, py+38, cx+4+sway*0.5, py+40);
+    ctx.stroke();
+    // stethoscope head
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath(); ctx.arc(cx+4+sway*0.5, py+42, 3, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx+4+sway*0.5, py+42, 3, 0, Math.PI*2); ctx.stroke();
+
+    // Medical pouch at waist
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(cx-6, py+38, 12, 6);
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(cx-5, py+39, 10, 4);
+
+    // Head
+    ctx.fillStyle = "#fde68a"; // skin
+    ctx.beginPath(); ctx.arc(cx, headCY, headR, 0, Math.PI*2); ctx.fill();
+    // Hair (peeking under cap)
+    ctx.fillStyle = "#3b2417";
+    ctx.beginPath();
+    ctx.arc(cx, headCY-2, headR, Math.PI*1.05, Math.PI*1.95, false);
+    ctx.lineTo(cx+headR, headCY);
+    ctx.lineTo(cx-headR, headCY);
+    ctx.closePath();
+    ctx.fill();
+    // Eyes
+    ctx.fillStyle = "#1f2937";
+    const eyeOffX = this.facing>0 ? 1 : -1;
+    ctx.beginPath(); ctx.arc(cx-4+eyeOffX, headCY, 1.6, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx+4+eyeOffX, headCY, 1.6, 0, Math.PI*2); ctx.fill();
+    // Eyebrows
+    ctx.strokeStyle = "#3b2417";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx-6, headCY-4); ctx.lineTo(cx-2, headCY-5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+2, headCY-5); ctx.lineTo(cx+6, headCY-4); ctx.stroke();
+    // Nose
+    ctx.strokeStyle = "#d97706"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx+eyeOffX*2, headCY+1); ctx.lineTo(cx+eyeOffX*3, headCY+4); ctx.stroke();
+    // Smile
+    ctx.strokeStyle = "#b91c1c"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(cx+eyeOffX, headCY+3, 3, 0.1, Math.PI-0.1); ctx.stroke();
+
+    // Nurse cap
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(cx-12, headCY-9);
+    ctx.lineTo(cx+12, headCY-9);
+    ctx.lineTo(cx+9, headCY-14);
+    ctx.lineTo(cx-9, headCY-14);
+    ctx.closePath();
+    ctx.fill();
+    // Red cross on cap
+    ctx.fillStyle = "#dc2626";
+    ctx.fillRect(cx-1, headCY-13, 2, 6);
+    ctx.fillRect(cx-3, headCY-11, 6, 2);
+
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ----------------------------------------------------------------
+   6. WORLD & SECTOR
+   ---------------------------------------------------------------- */
+class Sector {
+  constructor(index, question, startX, endX, groundY){
+    this.index = index;
+    this.question = question;
+    this.cat = CATEGORIES[question.cat];
+    this.startX = startX; this.endX = endX;
+    this.groundY = groundY;
+    this.solved = false;
+    this.quizItem = null; // set later
+  }
+}
+
+class World {
+  constructor(){
+    this.width = 0;
+    this.groundY = 0;
+    this.platforms = [];
+    this.coins = [];
+    this.hazards = [];
+    this.quizItems = [];
+    this.props = [];        // decorative hospital props (no collision)
+    this.sectors = [];
+    this._build();
+  }
+  _build(){
+    const sectorWidth = 1400;
+    const groundY = 480;
+    this.groundY = groundY;
+    this.width = sectorWidth * QUESTIONS.length;
+    const floorH = 200;
+
+    for(let i=0;i<QUESTIONS.length;i++){
+      const q = QUESTIONS[i];
+      const cat = CATEGORIES[q.cat];
+      const sx = i*sectorWidth;
+      const ex = sx + sectorWidth;
+      const sector = new Sector(i, q, sx, ex, groundY);
+      this.sectors.push(sector);
+
+      // Ground platform for this sector (with a few pit gaps for challenge)
+      // Strategy: mostly solid, occasional small pit (not on first/last sector)
+      let cursor = sx;
+      while(cursor < ex - 40){
+        let segLen = 320 + Math.floor(Math.random()*180);
+        // 25% chance of a pit (skip a gap) — but only after sector 2 and not near quiz item
+        if(i>1 && Math.random()<0.22 && cursor > sx+200 && cursor < ex-360){
+          // create a pit gap of 90-130px
+          cursor += 100 + Math.floor(Math.random()*40);
+          continue;
+        }
+        if(cursor + segLen > ex-200) segLen = ex - 200 - cursor;
+        if(segLen < 60) segLen = 60;
+        this.platforms.push({ x:cursor, y:groundY, w:segLen, h:floorH, type:"ground", color:cat.color, sector:i });
+        cursor += segLen;
+      }
+
+      // Floating platforms (ward-style)
+      const platCount = 2 + Math.floor(Math.random()*2);
+      for(let p=0;p<platCount;p++){
+        const px = sx + 200 + Math.floor(Math.random()*(sectorWidth-400));
+        const py = groundY - 90 - Math.floor(Math.random()*120);
+        const pw = 90 + Math.floor(Math.random()*80);
+        this.platforms.push({ x:px, y:py, w:pw, h:14, type:"float", color:cat.color, sector:i });
+        // Maybe a coin row on this platform
+        if(Math.random()<0.7){
+          for(let c=0;c<3;c++){
+            this.coins.push({ x: px + 18 + c*22, y: py-22, r:9, taken:false, phase: Math.random()*Math.PI*2, sector:i });
+          }
+        }
+      }
+
+      // Coins floating in air (care stars)
+      const airCoins = 3 + Math.floor(Math.random()*3);
+      for(let c=0;c<airCoins;c++){
+        this.coins.push({
+          x: sx + 150 + Math.floor(Math.random()*(sectorWidth-300)),
+          y: groundY - 130 - Math.floor(Math.random()*100),
+          r:9, taken:false, phase: Math.random()*Math.PI*2, sector:i
+        });
+      }
+
+      // Hazards (2 per sector) - safe symbolic obstacles
+      const hazardTypes = ["germ","slip","chart","mederr"];
+      const hCount = 2;
+      for(let h=0;h<hCount;h++){
+        const hx = sx + 300 + Math.floor(Math.random()*(sectorWidth-500));
+        // place on ground
+        this.hazards.push({ x:hx, y: groundY-30, w:34, h:30, type: hazardTypes[h % hazardTypes.length], sector:i, phase:Math.random()*Math.PI*2 });
+      }
+
+      // -------- Decorative props (no collision, purely visual) --------
+      // Background wall props (deep parallax) - doors, signs, picture frames
+      const wallPropTypes = ["door","sign","frame","clock","fire-extinguisher"];
+      const wallCount = 3 + Math.floor(Math.random()*2);
+      for(let w=0; w<wallCount; w++){
+        const px = sx + 80 + Math.floor(Math.random()*(sectorWidth-200));
+        const py = groundY - 180 - Math.floor(Math.random()*60);
+        const type = wallPropTypes[Math.floor(Math.random()*wallPropTypes.length)];
+        this.props.push({ x:px, y:py, type, layer:"wall", color:cat.color, sector:i, phase:Math.random()*Math.PI*2 });
+      }
+      // Floor props (sit on ground, in front of player) - IV stand, hospital bed, plant, wheelchair, cart
+      const floorPropTypes = ["iv","bed","plant","wheelchair","cart","monitor","chair"];
+      const floorCount = 2 + Math.floor(Math.random()*2);
+      const usedX = [];
+      for(let f=0; f<floorCount; f++){
+        let px;
+        let attempts = 0;
+        do {
+          px = sx + 200 + Math.floor(Math.random()*(sectorWidth-400));
+          attempts++;
+        } while(attempts < 6 && usedX.some(ux=> Math.abs(ux-px) < 200));
+        usedX.push(px);
+        const type = floorPropTypes[f % floorPropTypes.length];
+        this.props.push({ x:px, y: groundY, type, layer:"floor", color:cat.color, sector:i, phase:Math.random()*Math.PI*2 });
+      }
+      // Ceiling props (hanging from top) - lamps, air-con units
+      const ceilCount = 2;
+      for(let c=0; c<ceilCount; c++){
+        const px = sx + 300 + Math.floor((sectorWidth-600)*(c+1)/(ceilCount+1));
+        this.props.push({ x:px, y: 70, type:"lamp", layer:"ceiling", color:cat.color, sector:i, phase:Math.random()*Math.PI*2 });
+      }
+
+      // Quiz item at end of sector (on a small pedestal platform)
+      const pedX = ex - 120;
+      this.platforms.push({ x:pedX, y:groundY-50, w:80, h:50, type:"pedestal", color:cat.color, sector:i });
+      const qi = { x: pedX+40, y: groundY-100, w:34, h:34, taken:false, sector:i, cat:cat, phase:0 };
+      this.quizItems.push(qi);
+      sector.quizItem = qi;
+    }
+
+    // Walls at the very start to prevent walking off left edge into nothing
+    this.platforms.push({ x:-40, y:0, w:40, h:groundY+200, type:"wall", color:"#0f172a", sector:-1 });
+  }
+  currentSector(playerX){
+    for(const s of this.sectors){
+      if(playerX >= s.startX && playerX < s.endX) return s;
+    }
+    return this.sectors[this.sectors.length-1];
+  }
+}
+
+/* ----------------------------------------------------------------
+   7. UI MANAGER (HUD, modal, screens)
+   ---------------------------------------------------------------- */
+class UIManager {
+  constructor(){
+    this.startScreen = document.getElementById("start-screen");
+    this.gameScreen = document.getElementById("game-screen");
+    this.quizModal = document.getElementById("quiz-modal");
+    this.finalScreen = document.getElementById("final-screen");
+    this.hud = {
+      score: document.getElementById("hud-score"),
+      health: document.getElementById("hud-health"),
+      progress: document.getElementById("hud-progress"),
+      category: document.getElementById("hud-category"),
+      categoryDot: document.getElementById("hud-category-dot"),
+      streakChip: document.getElementById("hud-streak-chip"),
+      streak: document.getElementById("hud-streak"),
+      checkpoint: document.getElementById("hud-checkpoint")
+    };
+    this.camWrap = document.getElementById("cam-preview-wrap");
+    this.toast = document.getElementById("status-toast");
+    this.floatContainer = document.getElementById("float-warn-container");
+  }
+  showStart(){ this._showOnly(this.startScreen); }
+  showGame(){ this._showOnly(this.gameScreen); this.gameScreen.classList.remove("hidden-screen"); }
+  showFinal(){ this._showOnly(this.finalScreen); }
+  _showOnly(el){
+    [this.startScreen,this.gameScreen,this.quizModal,this.finalScreen].forEach(e=>{
+      if(e!==el) e.classList.add("hidden-screen");
+    });
+    el.classList.remove("hidden-screen");
+  }
+  updateHUD(state){
+    this.hud.score.textContent = state.score;
+    this.hud.health.style.width = (state.health/state.maxHealth*100) + "%";
+    if(state.health < 40){
+      this.hud.health.style.background = "linear-gradient(90deg,#ef4444,#f59e0b)";
+    } else {
+      this.hud.health.style.background = "linear-gradient(90deg,#22c55e,#84cc16)";
+    }
+    this.hud.progress.textContent = (state.questionIndex+1) + "/20";
+    this.hud.category.textContent = state.category.name;
+    this.hud.categoryDot.style.background = state.category.color;
+    this.hud.checkpoint.textContent = state.checkpoint;
+    if(state.streak >= 2){
+      this.hud.streakChip.classList.remove("hidden");
+      this.hud.streak.textContent = "x"+state.streak;
+    } else {
+      this.hud.streakChip.classList.add("hidden");
+    }
+  }
+  setCategoryColor(color){
+    this.hud.categoryDot.style.background = color;
+  }
+  showToast(msg, ms=2600){
+    this.toast.textContent = msg;
+    this.toast.classList.remove("hidden");
+    clearTimeout(this._toastT);
+    this._toastT = setTimeout(()=> this.toast.classList.add("hidden"), ms);
+  }
+  floatWarn(text, screenX, screenY){
+    const el = document.createElement("div");
+    el.className = "float-warn absolute font-extrabold text-rose-400 text-lg md:text-2xl drop-shadow-lg";
+    el.style.left = screenX + "px";
+    el.style.top = screenY + "px";
+    el.textContent = text;
+    this.floatContainer.appendChild(el);
+    setTimeout(()=> el.remove(), 1500);
+  }
+  showCamPreview(show){ this.camWrap.classList.toggle("hidden", !show); }
+
+  // Quiz modal
+  openQuiz(state, question, onAnswer, onContinue, onRetry){
+    this._showOnly(this.quizModal);
+    const cat = CATEGORIES[question.cat];
+    document.getElementById("quiz-topic").textContent = cat.th + " · " + cat.name;
+    document.getElementById("quiz-topic-dot").style.background = cat.color;
+    document.getElementById("quiz-counter").textContent = `คำถามที่ ${state.questionIndex+1}/20`;
+    document.getElementById("quiz-question").textContent = question.q;
+
+    // Skill card
+    this._renderSkillCard(question, cat);
+
+    // Choices
+    const choicesEl = document.getElementById("quiz-choices");
+    choicesEl.innerHTML = "";
+    const letters = ["A","B","C","D"];
+    question.choices.forEach((c,i)=>{
+      const btn = document.createElement("button");
+      btn.className = "choice-btn rounded-xl px-3 py-3 flex items-center gap-3 text-white";
+      btn.innerHTML = `<span class="letter w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm">${letters[i]}</span><span class="text-sm md:text-base">${c}</span>`;
+      btn.addEventListener("click", ()=> onAnswer(i, btn, choicesEl));
+      choicesEl.appendChild(btn);
+    });
+
+    document.getElementById("quiz-explain").classList.add("hidden");
+    document.getElementById("quiz-retry").classList.add("hidden");
+    document.getElementById("quiz-continue").classList.add("hidden");
+
+    document.getElementById("quiz-retry").onclick = onRetry;
+    document.getElementById("quiz-continue").onclick = onContinue;
+  }
+  _renderSkillCard(question, cat){
+    const wrap = document.getElementById("skill-card-wrap");
+    wrap.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "skill-card card-pop";
+    const cardType = question.card; // start, procedure, decision, data, communication
+    let inner = "";
+    if(cardType === "start"){
+      card.classList.add("card-start");
+      inner = `<div class="header-bar"></div>
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">${cat.icon}</span>
+          <div>
+            <div class="text-xs font-bold opacity-80">${cat.th}</div>
+            <div class="text-sm font-extrabold">${question.skill}</div>
+          </div>
+          <span class="ml-auto text-[10px] font-bold px-2 py-1 rounded-full bg-black/20">START CARD</span>
+        </div>`;
+    } else if(cardType === "procedure"){
+      card.classList.add("card-procedure");
+      inner = `<div class="tabs">
+          <div class="tab active"></div><div class="tab"></div><div class="tab"></div><div class="tab"></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">${cat.icon}</span>
+          <div>
+            <div class="text-xs font-bold opacity-80">${cat.th}</div>
+            <div class="text-sm font-extrabold">${question.skill}</div>
+          </div>
+          <span class="ml-auto text-[10px] font-bold px-2 py-1 rounded-full bg-black/20">PROCEDURE</span>
+        </div>`;
+    } else if(cardType === "decision"){
+      card.classList.add("card-decision");
+      inner = `<div class="flex flex-col items-center gap-1">
+          <span class="text-2xl">${cat.icon}</span>
+          <div class="text-xs font-bold opacity-80">${cat.th}</div>
+          <div class="text-sm font-extrabold">${question.skill}</div>
+          <span class="text-[10px] font-bold opacity-70">DECISION</span>
+        </div>`;
+    } else if(cardType === "data"){
+      card.classList.add("card-data");
+      inner = `<div class="flex items-center gap-3">
+          <span class="text-2xl">${cat.icon}</span>
+          <div>
+            <div class="text-xs font-bold opacity-80">${cat.th}</div>
+            <div class="text-sm font-extrabold">${question.skill}</div>
+          </div>
+          <span class="ml-auto text-[10px] font-bold px-2 py-1 rounded-full bg-black/20">DATA</span>
+        </div>`;
+    } else { // communication
+      card.classList.add("card-communication");
+      inner = `<div class="flex items-center gap-2">
+          <span class="text-2xl">${cat.icon}</span>
+          <div>
+            <div class="text-xs font-bold opacity-80">${cat.th}</div>
+            <div class="text-sm font-extrabold">${question.skill}</div>
+          </div>
+          <span class="ml-auto text-[10px] font-bold px-2 py-1 rounded-full bg-black/20">COMMUNICATION</span>
+        </div>`;
+    }
+    card.innerHTML = inner;
+    card.style.background = cat.color;
+    card.style.color = "#0b1220";
+    wrap.appendChild(card);
+  }
+  showExplain(correct, text){
+    const box = document.getElementById("quiz-explain");
+    box.classList.remove("hidden");
+    document.getElementById("explain-icon").textContent = correct ? "✅" : "💡";
+    document.getElementById("explain-text").textContent = text;
+  }
+  showQuizButtons(retry, continueBtn){
+    document.getElementById("quiz-retry").classList.toggle("hidden", !retry);
+    document.getElementById("quiz-continue").classList.toggle("hidden", !continueBtn);
+  }
+  closeQuiz(){ this.quizModal.classList.add("hidden-screen"); this.gameScreen.classList.remove("hidden-screen"); }
+  showFinalScreen(state){
+    this._showOnly(this.finalScreen);
+    document.getElementById("final-score").textContent = state.score;
+    document.getElementById("final-correct").textContent = state.correctCount + "/20";
+    document.getElementById("final-streak").textContent = state.maxStreak;
+    const topicsWrap = document.getElementById("final-topics");
+    topicsWrap.innerHTML = "";
+    Object.values(CATEGORIES).forEach(c=>{
+      const chip = document.createElement("span");
+      chip.className = "text-xs font-bold px-3 py-1 rounded-full";
+      chip.style.background = c.color + "22";
+      chip.style.color = c.color;
+      chip.style.border = "1px solid " + c.color + "55";
+      chip.textContent = c.icon + " " + c.th;
+      topicsWrap.appendChild(chip);
+    });
+  }
+}
+
+/* ----------------------------------------------------------------
+   8. QUIZ MANAGER
+   ---------------------------------------------------------------- */
+class QuizManager {
+  constructor(){
+    this.currentIndex = 0;
+    this.correctCount = 0;
+    this.streak = 0;
+    this.maxStreak = 0;
+    this.lastAnsweredCorrectly = false;
+  }
+  current(){ return QUESTIONS[this.currentIndex]; }
+  isLast(){ return this.currentIndex >= QUESTIONS.length-1; }
+  recordCorrect(){ this.correctCount++; this.streak++; if(this.streak>this.maxStreak) this.maxStreak=this.streak; this.lastAnsweredCorrectly = true; }
+  recordWrong(){ this.streak = 0; this.lastAnsweredCorrectly = false; }
+  next(){ this.currentIndex++; }
+  reset(){ this.currentIndex=0; this.correctCount=0; this.streak=0; this.maxStreak=0; }
+}
+
+/* ----------------------------------------------------------------
+   9. GAME (main controller)
+   ---------------------------------------------------------------- */
+class Game {
+  constructor(){
+    this.canvas = document.getElementById("game-canvas");
+    this.ctx = this.canvas.getContext("2d");
+    this.audio = new AudioManager();
+    this.input = new InputManager();
+    this.ui = new UIManager();
+    this.quiz = new QuizManager();
+    this.particles = new ParticleSystem();
+    this.world = null;
+    this.player = null;
+    this.state = "start"; // start | playing | quiz | final
+    this.score = 0;
+    this.checkpoint = 0; // index of last solved question
+    this.camX = 0;
+    this.lastTime = 0;
+    this.bgPulse = 0;
+    this._bindUI();
+    this._resize();
+    window.addEventListener("resize", ()=> this._resize());
+  }
+  _resize(){
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = window.innerWidth * dpr;
+    this.canvas.height = window.innerHeight * dpr;
+    this.canvas.style.width = window.innerWidth + "px";
+    this.canvas.style.height = window.innerHeight + "px";
+    this.ctx.setTransform(dpr,0,0,dpr,0,0);
+    this.viewW = window.innerWidth;
+    this.viewH = window.innerHeight;
+  }
+  _bindUI(){
+    document.getElementById("btn-start").addEventListener("click", ()=> this.startGame());
+    document.getElementById("btn-enable-cam").addEventListener("click", ()=> this.enableCamera());
+    document.getElementById("btn-restart").addEventListener("click", ()=> this.startGame());
+    document.getElementById("btn-back-home").addEventListener("click", ()=> {
+      this.ui.showStart();
+      this.state = "start";
+    });
+    this.input.bindTouch(
+      document.getElementById("btn-left"),
+      document.getElementById("btn-right"),
+      document.getElementById("btn-jump")
+    );
+  }
+  async enableCamera(){
+    try{
+      this.ui.showToast("กำลังเปิดกล้อง...", 1500);
+      const video = document.getElementById("cam-preview");
+      const overlay = document.getElementById("cam-overlay");
+      this.ar = new ARHandController(
+        video, overlay,
+        ()=>{ this.ui.showCamPreview(true); this.ui.showToast("กล้องพร้อมใช้งาน AR 🖐️", 2200); },
+        ()=>{ this.ui.showToast("กล้องไม่พร้อมใช้งาน ใช้ปุ่มหรือคีย์บอร์ดแทนได้", 3200); },
+        (g)=> this._onARGesture(g)
+      );
+      await this.ar.start();
+    }catch(e){
+      this.ui.showToast("กล้องไม่พร้อมใช้งาน ใช้ปุ่มหรือคีย์บอร์ดแทนได้", 3200);
+    }
+  }
+  _onARGesture(g){
+    if(this.state !== "playing") return;
+    if(g==="left") this.input.setAR("left");
+    else if(g==="right") this.input.setAR("right");
+    else if(g==="jump") this.input.setAR("jump");
+    else if(g==="idle") this.input.setAR("idle");
+  }
+  async startGame(){
+    await this.audio.resume();
+    this.world = new World();
+    this.player = new Player(80, this.world.groundY - 60);
+    this.quiz.reset();
+    this.score = 0;
+    this.checkpoint = 0;
+    this.camX = 0;
+    this.state = "playing";
+    this.ui.showGame();
+    this._updateHUD();
+    this.lastTime = performance.now();
+    requestAnimationFrame((t)=> this.loop(t));
+  }
+  loop(t){
+    if(this.state === "final") return;
+    const dt = Math.min(40, t - this.lastTime);
+    this.lastTime = t;
+    if(this.state === "playing"){
+      this.update(dt);
+    }
+    this.render();
+    requestAnimationFrame((t2)=> this.loop(t2));
+  }
+  update(dt){
+    this.player.update(this.input, this.world);
+    // Camera follow
+    const targetCamX = this.player.x - this.viewW*0.4;
+    this.camX += (targetCamX - this.camX)*0.12;
+    if(this.camX < 0) this.camX = 0;
+    if(this.camX > this.world.width - this.viewW) this.camX = Math.max(0, this.world.width - this.viewW);
+
+    // Vertical follow: keep player roughly in middle-lower area
+    // (we keep ground at fixed Y, so no vertical camera needed for now)
+
+    // Coins
+    for(const c of this.world.coins){
+      if(c.taken) continue;
+      c.phase += 0.08;
+      const dx = (this.player.x+this.player.w/2) - c.x;
+      const dy = (this.player.y+this.player.h/2) - c.y;
+      if(Math.hypot(dx,dy) < c.r + 20){
+        c.taken = true;
+        this.score += 10;
+        this.particles.burst(c.x, c.y, "#fbbf24", 8, { speed:3, life:30, gravity:0.05 });
+        this.audio.coin();
+        this._updateHUD();
+      }
+    }
+    // Hazards
+    for(const h of this.world.hazards){
+      h.phase += 0.05;
+      if(this.player._rectHit(h)){
+        if(this.player.takeDamage(8)){
+          this.audio.hurt();
+          this._floatWarnAtPlayer("เจ็บ!");
+          this._updateHUD();
+        }
+      }
+    }
+    // Quiz items
+    for(const qi of this.world.quizItems){
+      if(qi.taken) continue;
+      qi.phase += 0.06;
+      const dx = (this.player.x+this.player.w/2) - qi.x;
+      const dy = (this.player.y+this.player.h/2) - qi.y;
+      if(Math.hypot(dx,dy) < 30){
+        qi.taken = true;
+        this._openQuiz();
+        return;
+      }
+    }
+    // Pit / fall
+    if(this.player.y > this.world.groundY + 200){
+      this._respawn();
+    }
+    // Health 0
+    if(this.player.health <= 0){
+      this._respawn();
+    }
+
+    this.particles.update();
+    this.bgPulse += 0.01;
+  }
+  _floatWarnAtPlayer(text){
+    const screenX = this.player.x - this.camX + this.player.w/2;
+    const screenY = this.player.y - 20;
+    this.ui.floatWarn(text, screenX, screenY);
+  }
+  _respawn(){
+    // warp back to last checkpoint sector
+    const sector = this.world.sectors[this.checkpoint] || this.world.sectors[0];
+    this.player.x = sector.startX + 100;
+    this.player.y = this.world.groundY - 80;
+    this.player.vx = 0; this.player.vy = 0;
+    this.player.health = this.player.maxHealth;
+    this.player.invincibleTimer = 60;
+    this.ui.showToast("กลับไปเช็คพอยต์ล่าสุด... เตรียมพร้อมอีกครั้ง!", 2400);
+    this._updateHUD();
+  }
+  _openQuiz(){
+    this.state = "quiz";
+    const q = this.quiz.current();
+    const cat = CATEGORIES[q.cat];
+    this.ui.openQuiz({ questionIndex: this.quiz.currentIndex }, q,
+      (idx, btn, choicesEl)=> this._onAnswer(idx, btn, choicesEl),
+      ()=> this._onContinue(),
+      ()=> this._onRetry()
+    );
+  }
+  _onAnswer(idx, btn, choicesEl){
+    const q = this.quiz.current();
+    const correct = idx === q.correct;
+    // Disable all buttons
+    Array.from(choicesEl.children).forEach((b,i)=>{
+      b.style.pointerEvents = "none";
+      if(i === q.correct) b.classList.add("choice-correct");
+      else if(i === idx && !correct) b.classList.add("choice-wrong");
+    });
+    if(correct){
+      this.quiz.recordCorrect();
+      this.score += 100 + this.quiz.streak*20;
+      this.audio.correct();
+      this.player.setAura("#22c55e", 90);
+      this.player.speedBoostTimer = 180; // 3 sec @ 60fps
+      this.checkpoint = this.quiz.currentIndex + 1;
+      // particles on quiz item
+      const qi = this.world.sectors[this.quiz.currentIndex].quizItem;
+      this.particles.burst(qi.x, qi.y, "#fbbf24", 30, { speed:5, life:50 });
+      this.particles.burst(qi.x, qi.y, "#22c55e", 20, { speed:4, life:45 });
+      this.ui.showExplain(true, q.explain);
+      this.ui.showQuizButtons(false, true);
+      if(this.quiz.streak >= 3){
+        this.player.setAura("#f59e0b", 120);
+      }
+      this.audio.checkpoint();
+    } else {
+      this.quiz.recordWrong();
+      this.player.takeDamage(15);
+      this.audio.wrong();
+      this._floatWarnAtPlayer("ทบทวนอีกครั้ง!");
+      this.ui.showExplain(false, "คำใบ้: " + q.explain);
+      this.ui.showQuizButtons(true, false);
+      this._updateHUD();
+    }
+  }
+  _onRetry(){
+    // Re-open same question fresh
+    this._openQuiz();
+  }
+  _onContinue(){
+    this.ui.closeQuiz();
+    if(this.quiz.isLast()){
+      this._finishGame();
+      return;
+    }
+    this.quiz.next();
+    this.state = "playing";
+    this._updateHUD();
+  }
+  _finishGame(){
+    this.state = "final";
+    this.audio.win();
+    this.ui.showFinalScreen({
+      score: this.score,
+      correctCount: this.quiz.correctCount,
+      maxStreak: this.quiz.maxStreak
+    });
+  }
+  _updateHUD(){
+    const sector = this.world ? this.world.currentSector(this.player.x) : null;
+    this.ui.updateHUD({
+      score: this.score,
+      health: this.player.health,
+      maxHealth: this.player.maxHealth,
+      questionIndex: this.quiz.currentIndex,
+      category: sector ? sector.cat : CATEGORIES.infection,
+      streak: this.quiz.streak,
+      checkpoint: this.checkpoint
+    });
+  }
+  /* ---------------- RENDER ---------------- */
+  render(){
+    const ctx = this.ctx;
+    const W = this.viewW, H = this.viewH;
+    ctx.clearRect(0,0,W,H);
+
+    if(!this.world){ return; }
+
+    const sector = this.world.currentSector(this.player.x);
+    const cat = sector.cat;
+
+    // Background gradient (morph by category)
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0, this._shade(cat.color, -0.55));
+    grad.addColorStop(0.5, this._shade(cat.color, -0.75));
+    grad.addColorStop(1, "#0b1220");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,H);
+
+    // Far background hospital silhouette (parallax slow)
+    this._drawFarBackground(ctx, sector, cat);
+
+    // Ceiling props (hang from top, behind everything)
+    this._drawPropsLayer(ctx, "ceiling");
+
+    // Hospital mid layer (windows, doors) parallax
+    this._drawMidLayer(ctx, sector, cat);
+
+    // Wall props (background wall decorations)
+    this._drawPropsLayer(ctx, "wall");
+
+    // Platforms
+    for(const p of this.world.platforms){
+      const sx = p.x - this.camX;
+      if(sx + p.w < -50 || sx > W+50) continue;
+      this._drawPlatform(ctx, p, sx, cat);
+    }
+
+    // Coins (care stars)
+    for(const c of this.world.coins){
+      if(c.taken) continue;
+      const sx = c.x - this.camX;
+      if(sx < -30 || sx > W+30) continue;
+      this._drawCareStar(ctx, sx, c.y + Math.sin(c.phase)*4, c.r, cat);
+    }
+
+    // Hazards
+    for(const h of this.world.hazards){
+      const sx = h.x - this.camX;
+      if(sx + h.w < -30 || sx > W+30) continue;
+      this._drawHazard(ctx, h, sx);
+    }
+
+    // Floor props (sit on ground) - drawn before player so player can walk in front
+    this._drawPropsLayer(ctx, "floor");
+
+    // Quiz items
+    for(const qi of this.world.quizItems){
+      if(qi.taken) continue;
+      const sx = qi.x - this.camX;
+      if(sx < -40 || sx > W+40) continue;
+      this._drawQuizItem(ctx, qi, sx);
+    }
+
+    // Player
+    this.player.draw(ctx, this.camX);
+
+    // Particles
+    this.particles.draw(ctx, this.camX);
+
+    // Foreground vignette
+    const v = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.35, W/2, H/2, Math.max(W,H)*0.75);
+    v.addColorStop(0, "rgba(0,0,0,0)");
+    v.addColorStop(1, "rgba(0,0,0,0.55)");
+    ctx.fillStyle = v;
+    ctx.fillRect(0,0,W,H);
+
+    // Progress bar at top
+    this._drawProgressBar(ctx, sector);
+  }
+  _drawFarBackground(ctx, sector, cat){
+    const W = this.viewW, H = this.viewH;
+    const parallax = this.camX * 0.15;
+    // big soft windows
+    ctx.save();
+    for(let i=-1;i<6;i++){
+      const x = (i*400 - (parallax % 400));
+      const baseY = H*0.18;
+      // building
+      ctx.fillStyle = this._shade(cat.color, -0.85);
+      ctx.fillRect(x, baseY, 280, H*0.4);
+      // windows
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      for(let wy=0; wy<6; wy++){
+        for(let wx=0; wx<5; wx++){
+          ctx.fillRect(x+20+wx*50, baseY+20+wy*40, 26, 24);
+        }
+      }
+      // rooftop cross sign
+      if(i % 2 === 0){
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x+130, baseY-22, 22, 16);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(x+138, baseY-18, 6, 12);
+        ctx.fillRect(x+134, baseY-14, 14, 4);
+      }
+    }
+    ctx.restore();
+  }
+  _drawMidLayer(ctx, sector, cat){
+    const W = this.viewW, H = this.viewH;
+    const parallax = this.camX * 0.35;
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    for(let i=-1;i<10;i++){
+      const x = (i*260 - (parallax % 260));
+      const y = H*0.42;
+      // corridor arches
+      ctx.fillStyle = this._shade(cat.color, -0.6);
+      ctx.beginPath();
+      ctx.moveTo(x, y+80);
+      ctx.lineTo(x, y);
+      ctx.quadraticCurveTo(x+60, y-30, x+120, y);
+      ctx.lineTo(x+120, y+80);
+      ctx.closePath();
+      ctx.fill();
+      // arch inner shadow
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.beginPath();
+      ctx.moveTo(x+12, y+70);
+      ctx.lineTo(x+12, y+6);
+      ctx.quadraticCurveTo(x+60, y-18, x+108, y+6);
+      ctx.lineTo(x+108, y+70);
+      ctx.closePath();
+      ctx.fill();
+      // arch accent light strip (color glow)
+      ctx.strokeStyle = cat.color + "55";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x+12, y+6);
+      ctx.quadraticCurveTo(x+60, y-18, x+108, y+6);
+      ctx.stroke();
+      // floor tile accent under arch
+      ctx.fillStyle = cat.color + "22";
+      ctx.fillRect(x+10, y+76, 100, 4);
+    }
+    ctx.restore();
+  }
+  /* ----------- Decorative props layer dispatcher ----------- */
+  _drawPropsLayer(ctx, layer){
+    if(!this.world) return;
+    const W = this.viewW;
+    for(const p of this.world.props){
+      if(p.layer !== layer) continue;
+      const sx = p.x - this.camX;
+      if(sx < -120 || sx > W+120) continue;
+      p.phase += 0.02;
+      this._drawProp(ctx, p, sx);
+    }
+  }
+  _drawProp(ctx, p, sx){
+    const c = p.color;
+    switch(p.type){
+      case "lamp": this._drawCeilingLamp(ctx, sx, p.y, p.phase); break;
+      case "door": this._drawDoor(ctx, sx, p.y, c); break;
+      case "sign": this._drawSign(ctx, sx, p.y, c); break;
+      case "frame": this._drawFrame(ctx, sx, p.y); break;
+      case "clock": this._drawClock(ctx, sx, p.y, p.phase); break;
+      case "fire-extinguisher": this._drawFireExtinguisher(ctx, sx, p.y); break;
+      case "iv": this._drawIVStand(ctx, sx, p.y); break;
+      case "bed": this._drawHospitalBed(ctx, sx, p.y, c); break;
+      case "plant": this._drawPlant(ctx, sx, p.y, p.phase); break;
+      case "wheelchair": this._drawWheelchair(ctx, sx, p.y, c); break;
+      case "cart": this._drawCart(ctx, sx, p.y, c); break;
+      case "monitor": this._drawHeartMonitor(ctx, sx, p.y, p.phase, c); break;
+      case "chair": this._drawChair(ctx, sx, p.y, c); break;
+    }
+  }
+  /* ----------- Ceiling lamp ----------- */
+  _drawCeilingLamp(ctx, x, y, phase){
+    ctx.save();
+    ctx.translate(x, y);
+    // mounting
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-3, -y, 6, 12);
+    // lamp body
+    ctx.fillStyle = "#475569";
+    ctx.beginPath();
+    ctx.moveTo(-18, 12); ctx.lineTo(18, 12);
+    ctx.lineTo(12, 28); ctx.lineTo(-12, 28);
+    ctx.closePath();
+    ctx.fill();
+    // glow
+    const glow = 0.6 + Math.sin(phase)*0.15;
+    ctx.shadowColor = "rgba(255,236,180,"+glow+")";
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = "rgba(255,247,210,0.95)";
+    ctx.beginPath(); ctx.roundRect(-12, 24, 24, 6, 3); ctx.fill();
+    ctx.shadowBlur = 0;
+    // light cone below
+    const g = ctx.createLinearGradient(0, 30, 0, 130);
+    g.addColorStop(0, "rgba(255,236,180,0.18)");
+    g.addColorStop(1, "rgba(255,236,180,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(-14, 30); ctx.lineTo(14, 30);
+    ctx.lineTo(50, 130); ctx.lineTo(-50, 130);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Wall: Hospital door ----------- */
+  _drawDoor(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // frame
+    ctx.fillStyle = this._shade(c, -0.5);
+    ctx.fillRect(-26, -2, 52, 6);
+    // door panel
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath(); ctx.roundRect(-24, 4, 48, 86, 4); ctx.fill();
+    // door inner panel
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(-20, 10, 40, 36);
+    ctx.fillRect(-20, 52, 40, 34);
+    // accent strip (color)
+    ctx.fillStyle = c;
+    ctx.fillRect(-24, 38, 48, 3);
+    // handle
+    ctx.fillStyle = "#64748b";
+    ctx.beginPath(); ctx.arc(16, 50, 2.5, 0, Math.PI*2); ctx.fill();
+    // exit sign above
+    ctx.fillStyle = "#16a34a";
+    ctx.fillRect(-12, -16, 24, 10);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 7px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("EXIT", 0, -8);
+    ctx.restore();
+  }
+  /* ----------- Wall: Direction sign ----------- */
+  _drawSign(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // post
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-2, 0, 4, 14);
+    // sign board
+    ctx.fillStyle = this._shade(c, 0.1);
+    ctx.beginPath(); ctx.roundRect(-32, -22, 64, 24, 4); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = 1; ctx.stroke();
+    // arrow
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.moveTo(-22, -10); ctx.lineTo(8, -10); ctx.lineTo(8, -16);
+    ctx.lineTo(20, -8); ctx.lineTo(8, 0); ctx.lineTo(8, -6); ctx.lineTo(-22, -6);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Wall: Picture frame ----------- */
+  _drawFrame(ctx, x, y){
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "#92400e";
+    ctx.fillRect(-22, -16, 44, 32);
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(-18, -12, 36, 24);
+    // simple landscape inside
+    ctx.fillStyle = "#7dd3fc";
+    ctx.fillRect(-18, 0, 36, 12);
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath(); ctx.arc(-6, -5, 4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#15803d";
+    ctx.beginPath();
+    ctx.moveTo(-14, 12); ctx.lineTo(-6, -2); ctx.lineTo(2, 12);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Wall: Clock ----------- */
+  _drawClock(ctx, x, y, phase){
+    ctx.save();
+    ctx.translate(x, y);
+    // body
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI*2); ctx.fill();
+    // tick marks
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1;
+    for(let i=0;i<12;i++){
+      const a = (Math.PI*2/12)*i;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*11, Math.sin(a)*11);
+      ctx.lineTo(Math.cos(a)*13, Math.sin(a)*13);
+      ctx.stroke();
+    }
+    // hands (animated slowly)
+    const h = phase*0.3, m = phase*0.8;
+    ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(h)*7, Math.sin(h)*7); ctx.stroke();
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(m)*10, Math.sin(m)*10); ctx.stroke();
+    // center dot
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath(); ctx.arc(0,0,1.5,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Wall: Fire extinguisher ----------- */
+  _drawFireExtinguisher(ctx, x, y){
+    ctx.save();
+    ctx.translate(x, y);
+    // bracket
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 14, -0.5, Math.PI+0.5); ctx.stroke();
+    // tank
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath(); ctx.roundRect(-9, -18, 18, 36, 4); ctx.fill();
+    // highlight
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.fillRect(-7, -16, 3, 30);
+    // top cap
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-5, -22, 10, 5);
+    // label
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 8px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("F", 0, -2);
+    ctx.restore();
+  }
+  /* ----------- Floor: IV Stand ----------- */
+  _drawIVStand(ctx, x, y){
+    ctx.save();
+    ctx.translate(x, y);
+    // wheels base
+    ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for(let i=0;i<5;i++){
+      const a = (Math.PI*2/5)*i - Math.PI/2;
+      ctx.moveTo(0, -2);
+      ctx.lineTo(Math.cos(a)*14, -2 + Math.sin(a)*4);
+    }
+    ctx.stroke();
+    // pole
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-2, -120, 4, 120);
+    // hook
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -120); ctx.lineTo(-10, -124); ctx.lineTo(-10, -130);
+    ctx.stroke();
+    // IV bag
+    ctx.fillStyle = "#dbeafe";
+    ctx.beginPath(); ctx.roundRect(-18, -118, 16, 24, 3); ctx.fill();
+    ctx.fillStyle = "#3b82f6";
+    ctx.fillRect(-16, -100, 12, 4);
+    // tube
+    ctx.strokeStyle = "#bfdbfe"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, -94); ctx.bezierCurveTo(-8, -70, -4, -40, 0, -20);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /* ----------- Floor: Hospital bed ----------- */
+  _drawHospitalBed(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // frame
+    ctx.fillStyle = this._shade(c, -0.4);
+    ctx.fillRect(-44, -28, 88, 8);
+    // mattress
+    ctx.fillStyle = "#f1f5f9";
+    ctx.beginPath(); ctx.roundRect(-42, -36, 84, 12, 3); ctx.fill();
+    // pillow
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.roundRect(-40, -42, 18, 10, 3); ctx.fill();
+    // blanket (color)
+    ctx.fillStyle = this._shade(c, 0.1);
+    ctx.beginPath(); ctx.roundRect(-20, -38, 60, 14, 3); ctx.fill();
+    // blanket stripe
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.fillRect(-18, -32, 56, 2);
+    // legs
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(-40, -20, 4, 20);
+    ctx.fillRect(36, -20, 4, 20);
+    // wheels
+    ctx.fillStyle = "#334155";
+    ctx.beginPath(); ctx.arc(-38, 0, 4, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(38, 0, 4, 0, Math.PI*2); ctx.fill();
+    // headboard
+    ctx.fillStyle = this._shade(c, -0.2);
+    ctx.fillRect(-46, -52, 4, 28);
+    ctx.fillRect(42, -52, 4, 28);
+    // IV hook on side
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(44, -52); ctx.lineTo(48, -56); ctx.lineTo(48, -64);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /* ----------- Floor: Potted plant ----------- */
+  _drawPlant(ctx, x, y, phase){
+    ctx.save();
+    ctx.translate(x, y);
+    // pot
+    ctx.fillStyle = "#92400e";
+    ctx.beginPath();
+    ctx.moveTo(-12, -22); ctx.lineTo(12, -22);
+    ctx.lineTo(10, -2); ctx.lineTo(-10, -2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#78350f";
+    ctx.fillRect(-12, -24, 24, 4);
+    // leaves (sway gently)
+    const sway = Math.sin(phase)*2;
+    ctx.fillStyle = "#16a34a";
+    for(let i=0;i<5;i++){
+      const a = (-Math.PI/2) + (i-2)*0.45;
+      const len = 26 + (i%2)*6;
+      ctx.save();
+      ctx.translate(0, -24);
+      ctx.rotate(a + sway*0.02);
+      ctx.beginPath();
+      ctx.ellipse(0, -len/2, 6, len/2, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+    // highlight leaf
+    ctx.fillStyle = "#22c55e";
+    ctx.beginPath();
+    ctx.ellipse(sway, -40, 4, 12, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Floor: Wheelchair ----------- */
+  _drawWheelchair(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // backrest
+    ctx.fillStyle = this._shade(c, -0.2);
+    ctx.fillRect(-22, -48, 6, 28);
+    // seat
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.roundRect(-22, -22, 36, 6, 2); ctx.fill();
+    // armrest
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-22, -32, 32, 3);
+    // footrest
+    ctx.fillRect(10, -8, 8, 3);
+    // big wheel
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(-8, -4, 14, 0, Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(-8, -4, 14, 0, Math.PI*2); ctx.stroke();
+    // spokes
+    for(let i=0;i<6;i++){
+      const a = (Math.PI*2/6)*i;
+      ctx.beginPath();
+      ctx.moveTo(-8, -4);
+      ctx.lineTo(-8 + Math.cos(a)*12, -4 + Math.sin(a)*12);
+      ctx.stroke();
+    }
+    // hub
+    ctx.fillStyle = "#94a3b8";
+    ctx.beginPath(); ctx.arc(-8, -4, 2.5, 0, Math.PI*2); ctx.fill();
+    // small caster
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.arc(20, -2, 4, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  /* ----------- Floor: Medical cart ----------- */
+  _drawCart(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // top tray
+    ctx.fillStyle = this._shade(c, -0.3);
+    ctx.beginPath(); ctx.roundRect(-26, -52, 52, 6, 2); ctx.fill();
+    // middle tray
+    ctx.beginPath(); ctx.roundRect(-26, -32, 52, 6, 2); ctx.fill();
+    // legs
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-24, -50, 3, 38);
+    ctx.fillRect(21, -50, 3, 38);
+    // wheels
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.arc(-22, -8, 3.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(22, -8, 3.5, 0, Math.PI*2); ctx.fill();
+    // items on top - syringe
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(-18, -62, 4, 10);
+    ctx.fillStyle = "#3b82f6";
+    ctx.fillRect(-18, -64, 4, 3);
+    // bottle
+    ctx.fillStyle = "#22c55e";
+    ctx.beginPath(); ctx.roundRect(-8, -62, 8, 10, 2); ctx.fill();
+    // bowl
+    ctx.fillStyle = "#f1f5f9";
+    ctx.beginPath(); ctx.arc(8, -54, 6, Math.PI, 0); ctx.fill();
+    // handle/push bar
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-26, -50); ctx.lineTo(-30, -42); ctx.lineTo(-30, -30);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /* ----------- Floor: Heart monitor ----------- */
+  _drawHeartMonitor(ctx, x, y, phase, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // pole
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-2, -40, 4, 40);
+    // monitor body
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath(); ctx.roundRect(-26, -78, 52, 40, 4); ctx.fill();
+    // screen
+    ctx.fillStyle = "#022c22";
+    ctx.beginPath(); ctx.roundRect(-22, -74, 44, 28, 2); ctx.fill();
+    // ECG waveform (animated)
+    ctx.strokeStyle = "#22c55e";
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = "#22c55e"; ctx.shadowBlur = 4;
+    ctx.beginPath();
+    const t = phase * 3;
+    for(let i=0;i<44;i++){
+      const px = -22 + i;
+      const cycle = (i + t) % 12;
+      let py = -60;
+      if(cycle < 4) py = -60;
+      else if(cycle < 5) py = -60 - 6;
+      else if(cycle < 6) py = -60 + 16;
+      else if(cycle < 7) py = -60 - 4;
+      else py = -60;
+      if(i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // heart icon top right
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath();
+    ctx.moveTo(16, -72); ctx.bezierCurveTo(20, -76, 24, -72, 16, -66);
+    ctx.bezierCurveTo(8, -72, 12, -76, 16, -72);
+    ctx.fill();
+    // buttons
+    ctx.fillStyle = c;
+    ctx.fillRect(-20, -42, 6, 3);
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(-10, -42, 6, 3);
+    ctx.fillRect(0, -42, 6, 3);
+    ctx.fillRect(10, -42, 6, 3);
+    // base wheels
+    ctx.fillStyle = "#1e293b";
+    for(let i=0;i<5;i++){
+      const a = (Math.PI*2/5)*i - Math.PI/2;
+      ctx.beginPath(); ctx.arc(Math.cos(a)*10, Math.sin(a)*4, 3, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  /* ----------- Floor: Visitor chair ----------- */
+  _drawChair(ctx, x, y, c){
+    ctx.save();
+    ctx.translate(x, y);
+    // backrest
+    ctx.fillStyle = this._shade(c, -0.3);
+    ctx.beginPath(); ctx.roundRect(-16, -40, 32, 22, 4); ctx.fill();
+    // seat
+    ctx.beginPath(); ctx.roundRect(-16, -22, 32, 8, 3); ctx.fill();
+    // legs
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(-14, -14, 3, 14);
+    ctx.fillRect(11, -14, 3, 14);
+    ctx.restore();
+  }
+  _drawPlatform(ctx, p, sx, cat){
+    if(p.type === "wall"){
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(sx, p.y, p.w, p.h);
+      return;
+    }
+    const color = p.color || cat.color;
+    if(p.type === "ground" || p.type === "pedestal"){
+      // corridor floor
+      const g = ctx.createLinearGradient(0, p.y, 0, p.y + Math.min(p.h, 80));
+      g.addColorStop(0, this._shade(color, 0.1));
+      g.addColorStop(1, this._shade(color, -0.4));
+      ctx.fillStyle = g;
+      ctx.fillRect(sx, p.y, p.w, Math.min(p.h, 80));
+      // tile lines
+      ctx.strokeStyle = "rgba(255,255,255,0.10)";
+      ctx.lineWidth = 1;
+      for(let tx=0; tx<p.w; tx+=40){
+        ctx.beginPath(); ctx.moveTo(sx+tx, p.y); ctx.lineTo(sx+tx, p.y+Math.min(p.h,80)); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(sx, p.y+3); ctx.lineTo(sx+p.w, p.y+3); ctx.stroke();
+      // accent line on top
+      ctx.fillStyle = color;
+      ctx.fillRect(sx, p.y-2, p.w, 3);
+    } else {
+      // floating platform - ward floor / stepping path
+      const g = ctx.createLinearGradient(0, p.y, 0, p.y+p.h);
+      g.addColorStop(0, this._shade(color, 0.15));
+      g.addColorStop(1, this._shade(color, -0.3));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(sx, p.y, p.w, p.h, 6);
+      ctx.fill();
+      // accent
+      ctx.fillStyle = color;
+      ctx.fillRect(sx+4, p.y+p.h-3, p.w-8, 2);
+      // glow
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = color + "33";
+      ctx.fillRect(sx+4, p.y-1, p.w-8, 2);
+      ctx.shadowBlur = 0;
+    }
+  }
+  _drawCareStar(ctx, x, y, r, cat){
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.shadowColor = "#fbbf24";
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    for(let i=0;i<10;i++){
+      const a = (Math.PI*2/10)*i - Math.PI/2;
+      const rr = i%2===0 ? r : r*0.45;
+      const px = Math.cos(a)*rr;
+      const py = Math.sin(a)*rr;
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#f59e0b";
+    ctx.beginPath(); ctx.arc(0,0, r*0.3, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  _drawHazard(ctx, h, sx){
+    const cx = sx + h.w/2;
+    const cy = h.y + h.h/2 + Math.sin(h.phase)*3;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if(h.type === "germ"){
+      // germ cloud - circle with spikes
+      ctx.fillStyle = "rgba(132,204,22,0.85)";
+      ctx.strokeStyle = "#65a30d";
+      ctx.lineWidth = 2;
+      const r = 14;
+      ctx.beginPath();
+      for(let i=0;i<12;i++){
+        const a = (Math.PI*2/12)*i;
+        const rr = i%2===0 ? r+5 : r;
+        const px = Math.cos(a)*rr, py = Math.sin(a)*rr;
+        if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // eyes
+      ctx.fillStyle = "#1a2e05";
+      ctx.beginPath(); ctx.arc(-4,-2,2,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4,-2,2,0,Math.PI*2); ctx.fill();
+    } else if(h.type === "slip"){
+      // slippery floor sign - yellow triangle
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#854d0e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0,-14); ctx.lineTo(14,10); ctx.lineTo(-14,10); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(-1.5, -8, 3, 9);
+      ctx.beginPath(); ctx.arc(0, 5, 1.8, 0, Math.PI*2); ctx.fill();
+    } else if(h.type === "chart"){
+      // confusing chart icon
+      ctx.fillStyle = "#e0e7ff";
+      ctx.strokeStyle = "#3730a3";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-12,-14, 24, 28, 3); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = "#6366f1";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-7,8); ctx.lineTo(-3,2); ctx.lineTo(2,6); ctx.lineTo(7,-6); ctx.stroke();
+      // question mark
+      ctx.fillStyle = "#dc2626";
+      ctx.font = "bold 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("?", 0, -2);
+    } else { // mederr - medication error warning
+      ctx.fillStyle = "#fee2e2";
+      ctx.strokeStyle = "#b91c1c";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-13,-13, 26, 26, 4); ctx.fill(); ctx.stroke();
+      // pill shape
+      ctx.fillStyle = "#ef4444";
+      ctx.save();
+      ctx.rotate(-0.5);
+      ctx.beginPath(); ctx.roundRect(-8,-4, 16, 8, 4); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(-8,-4, 8, 8);
+      ctx.restore();
+      // X mark
+      ctx.strokeStyle = "#b91c1c";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(2,-6); ctx.lineTo(8,0); ctx.moveTo(8,-6); ctx.lineTo(2,0); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  _drawQuizItem(ctx, qi, sx){
+    const y = qi.y + Math.sin(qi.phase)*5;
+    // glow
+    const g = ctx.createRadialGradient(sx, y, 2, sx, y, 30);
+    g.addColorStop(0, qi.cat.color + "cc");
+    g.addColorStop(1, qi.cat.color + "00");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(sx, y, 30, 0, Math.PI*2); ctx.fill();
+    // clipboard (vector)
+    ctx.save();
+    ctx.translate(sx, y);
+    ctx.fillStyle = "#f8fafc";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(-13, -15, 26, 30, 3); ctx.fill(); ctx.stroke();
+    // clip
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(-5, -17, 10, 5);
+    // lines (text)
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1;
+    for(let i=0;i<4;i++){
+      ctx.beginPath(); ctx.moveTo(-8, -7+i*5); ctx.lineTo(8, -7+i*5); ctx.stroke();
+    }
+    // cross badge
+    ctx.fillStyle = qi.cat.color;
+    ctx.beginPath(); ctx.arc(8, -10, 5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(7, -12.5, 2, 5);
+    ctx.fillRect(5.5, -11, 5, 2);
+    ctx.restore();
+  }
+  _drawProgressBar(ctx, sector){
+    const W = this.viewW;
+    const pad = 12;
+    const barW = W - pad*2;
+    const x = pad, y = 56;
+    const h = 6;
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath(); ctx.roundRect(x,y,barW,h,3); ctx.fill();
+    const progress = (this.quiz.currentIndex) / 20;
+    ctx.fillStyle = sector.cat.color;
+    ctx.beginPath(); ctx.roundRect(x,y, barW*progress, h, 3); ctx.fill();
+    // sector markers
+    for(let i=1;i<20;i++){
+      const mx = x + (barW/20)*i;
+      ctx.fillStyle = "rgba(255,255,255,0.2)";
+      ctx.fillRect(mx-0.5, y, 1, h);
+    }
+  }
+  /* color util */
+  _shade(hex, amt){
+    // amt -1..+1
+    const c = hex.replace("#","");
+    let r = parseInt(c.substr(0,2),16);
+    let g = parseInt(c.substr(2,2),16);
+    let b = parseInt(c.substr(4,2),16);
+    if(amt>0){
+      r = Math.round(r + (255-r)*amt);
+      g = Math.round(g + (255-g)*amt);
+      b = Math.round(b + (255-b)*amt);
+    } else {
+      r = Math.round(r*(1+amt));
+      g = Math.round(g*(1+amt));
+      b = Math.round(b*(1+amt));
+    }
+    return `rgb(${r},${g},${b})`;
+  }
+}
+
+/* ----------------------------------------------------------------
+   10. BOOT
+   ---------------------------------------------------------------- */
+window.addEventListener("load", ()=>{
+  // roundRect polyfill (older browsers)
+  if(!CanvasRenderingContext2D.prototype.roundRect){
+    CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+      if(typeof r === "number") r = [r,r,r,r];
+      this.beginPath();
+      this.moveTo(x+r[0], y);
+      this.lineTo(x+w-r[1], y);
+      this.quadraticCurveTo(x+w, y, x+w, y+r[1]);
+      this.lineTo(x+w, y+h-r[2]);
+      this.quadraticCurveTo(x+w, y+h, x+w-r[2], y+h);
+      this.lineTo(x+r[3], y+h);
+      this.quadraticCurveTo(x, y+h, x, y+h-r[3]);
+      this.lineTo(x, y+r[0]);
+      this.quadraticCurveTo(x, y, x+r[0], y);
+      return this;
+    };
+  }
+  const game = new Game();
+  window._game = game;
+  game.ui.showStart();
+});
+</script>
+</body>
+</html>
